@@ -65,7 +65,46 @@ def main() -> int:
 
     from apps.desktop.main import main as desktop_main
 
-    return desktop_main()
+    try:
+        return desktop_main()
+    except Exception as exc:
+        # 界面绝不出现英文 Traceback：统一中文提示，细节落日志供排查。
+        return _show_startup_error(exc)
+
+
+def _show_startup_error(exc: BaseException) -> int:
+    """启动失败时弹中文提示框，不向使用者暴露英文异常串。"""
+    import traceback
+
+    detail = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    try:
+        log_dir = Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "GuoxuanDrawingLibrary" / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "startup_error.log").write_text(detail, encoding="utf-8")
+    except Exception:
+        pass
+
+    message = (
+        "程序启动失败。\n\n"
+        "常见原因：\n"
+        "1. 正式图库尚未初始化，或安装目录数据不完整；\n"
+        "2. 本机缺少必要的运行环境。\n\n"
+        "请重新安装本程序；若仍无法启动，请把以下目录中的 startup_error.log "
+        "提供给管理员：\n"
+        f"{os.environ.get('PROGRAMDATA', 'C:/ProgramData')}\\GuoxuanDrawingLibrary\\logs"
+    )
+    try:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+
+        app = QApplication.instance() or QApplication([])
+        QMessageBox.critical(None, "启动失败", message)
+    except Exception:
+        # 连 Qt 都起不来时，退回纯文本（仍为中文，无英文异常串）
+        try:
+            print(message)
+        except Exception:
+            pass
+    return 1
 
 
 if __name__ == "__main__":

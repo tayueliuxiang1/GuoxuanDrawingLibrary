@@ -45,6 +45,7 @@ audit/*.jsonl
 dist/
 build/
 installer/
+tools/packaging/template/
 
 # 数据库衍生运行产物（保留 README.md 与 schema.sql）
 database/*.db.*

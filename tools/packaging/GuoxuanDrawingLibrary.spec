@@ -13,6 +13,7 @@ r"""PyInstaller onedir 打包配置：国轩图库管理系统桌面端。
   ConfigManager 的 sys.frozen 分支指向 ProgramData\GuoxuanDrawingLibrary。
 """
 
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
@@ -20,12 +21,20 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 ROOT = Path(SPECPATH).parent.parent  # tools/packaging -> 项目根
 ENTRY = ROOT / "tools" / "packaging" / "entry_point.py"
 
+# 每次打包重新生成合规空库模板，保证与当前 schema.sql / manifest 同步
+sys.path.insert(0, str(ROOT))
+from tools.packaging.make_template_db import build_template_db  # noqa: E402
+
+TEMPLATE_DB = build_template_db(ROOT / "tools" / "packaging" / "template" / "guoxuan_library.db")
+
 # 只读资源：保持与源码一致的相对目录结构
 datas = [
     (str(ROOT / "config" / "default_settings.yaml"), "config"),
     (str(ROOT / "core" / "rules" / "deterministic_rules.yaml"), "core/rules"),
     (str(ROOT / "database" / "schema.sql"), "database"),
     (str(ROOT / "database" / "schema_manifest.json"), "database"),
+    # 首次安装用空库模板：安装向导仅在目标不存在时复制到 ProgramData
+    (str(TEMPLATE_DB), "template_db"),
 ]
 
 # PySide6 / pypdfium2 的数据文件与子模块
@@ -97,5 +106,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_rel",
+    name="GuoxuanDrawingLibrary_v111",
 )

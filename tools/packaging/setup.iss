@@ -10,11 +10,11 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.1.1"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_rel"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v111"
 #define ProbeSourceDir "..\..\dist\env_probe_tool_rel"
 
 [Setup]
@@ -46,7 +46,8 @@ Name: "quicklaunchicon"; Description: "创建快速启动栏快捷方式"; Group
 
 [Files]
 Source: "{#SourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 文件复制完成后立即部署空库模板（AfterInstall 与界面无关，静默安装同样触发）
+Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: EnsureFormalDb
 ; 安装向导专用探测工具（console CLI，独立 _internal 子目录，绝不与主程序混放）
 Source: "{#ProbeSourceDir}\{#ProbeExeName}"; DestDir: "{app}\EnvProbe"; Flags: ignoreversion
 Source: "{#ProbeSourceDir}\_internal\*"; DestDir: "{app}\EnvProbe\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -86,6 +87,23 @@ begin
   ProbeDone := False;
 end;
 
+procedure EnsureFormalDb;
+var
+  TargetDb: string;
+  TargetDir: string;
+  TemplateDb: string;
+begin
+  TargetDb := ExpandConstant('{commonappdata}\GuoxuanDrawingLibrary\database\guoxuan_library.db');
+  if FileExists(TargetDb) then
+    Exit;
+  TargetDir := ExpandConstant('{commonappdata}\GuoxuanDrawingLibrary\database');
+  TemplateDb := ExpandConstant('{app}\_internal\template_db\guoxuan_library.db');
+  if not ForceDirectories(TargetDir) then
+    Exit;
+  if FileExists(TemplateDb) then
+    FileCopy(TemplateDb, TargetDb, False);
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 var
   ProbeFile: string;
@@ -93,6 +111,9 @@ var
   Lines: TStringList;
   i: Integer;
 begin
+  { 首次部署：仅当正式库不存在时复制合规空库模板；已存在绝不覆盖用户数据 }
+  EnsureFormalDb;
+
   if (CurPageID = ProbePage.ID) and (not ProbeDone) then
   begin
     ProbeDone := True;
