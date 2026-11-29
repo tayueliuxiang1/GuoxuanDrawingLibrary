@@ -33,8 +33,10 @@ datas = [
     (str(ROOT / "core" / "rules" / "deterministic_rules.yaml"), "core/rules"),
     (str(ROOT / "database" / "schema.sql"), "database"),
     (str(ROOT / "database" / "schema_manifest.json"), "database"),
-    # 首次安装用空库模板：安装向导仅在目标不存在时复制到 ProgramData
-    (str(TEMPLATE_DB), "template_db"),
+    # 合规空库：PRODUCTION 模式下 get_project_root() 在 frozen 时返回 _internal，
+    # 程序实际读取的正式库是 _internal/database/guoxuan_library.db（见 core.config / core.runtime）。
+    # 因此必须随包直接放入该位置，安装即就位，避免落到不可写的安装目录外路径。
+    (str(TEMPLATE_DB), "database"),
 ]
 
 # PySide6 / pypdfium2 的数据文件与子模块
@@ -106,5 +108,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_v111",
+    name="GuoxuanDrawingLibrary_v113",
 )

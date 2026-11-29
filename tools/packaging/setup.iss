@@ -10,11 +10,11 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.1"
+#define MyAppVersion "0.1.2"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v111"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v113"
 #define ProbeSourceDir "..\..\dist\env_probe_tool_rel"
 
 [Setup]
@@ -46,9 +46,8 @@ Name: "quicklaunchicon"; Description: "创建快速启动栏快捷方式"; Group
 
 [Files]
 Source: "{#SourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; 合规空库已由 spec 打进 _internal/database/，随本条整体复制，安装即就位
 Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
-; 空库模板单独成条：其复制完成的瞬间调用 EnsureFormalDb（此时 {app} 已初始化、模板已就位）
-Source: "{#SourceDir}\_internal\template_db\guoxuan_library.db"; DestDir: "{app}\_internal\template_db"; Flags: ignoreversion; AfterInstall: EnsureFormalDb
 ; 安装向导专用探测工具（console CLI，独立 _internal 子目录，绝不与主程序混放）
 Source: "{#ProbeSourceDir}\{#ProbeExeName}"; DestDir: "{app}\EnvProbe"; Flags: ignoreversion
 Source: "{#ProbeSourceDir}\_internal\*"; DestDir: "{app}\EnvProbe\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -88,23 +87,6 @@ begin
   ProbeDone := False;
 end;
 
-procedure EnsureFormalDb;
-var
-  TargetDb: string;
-  TargetDir: string;
-  TemplateDb: string;
-begin
-  TargetDb := ExpandConstant('{commonappdata}\GuoxuanDrawingLibrary\database\guoxuan_library.db');
-  if FileExists(TargetDb) then
-    Exit;
-  TargetDir := ExpandConstant('{commonappdata}\GuoxuanDrawingLibrary\database');
-  TemplateDb := ExpandConstant('{app}\_internal\template_db\guoxuan_library.db');
-  if not ForceDirectories(TargetDir) then
-    Exit;
-  if FileExists(TemplateDb) then
-    FileCopy(TemplateDb, TargetDb, False);
-end;
-
 procedure CurPageChanged(CurPageID: Integer);
 var
   ProbeFile: string;
@@ -112,9 +94,8 @@ var
   Lines: TStringList;
   i: Integer;
 begin
-  { 注意：不可在此调用 EnsureFormalDb —— CurPageChanged 在安装前的页面即触发，
-    此时安装目录常量尚未初始化，展开它会抛运行时错误。
-    空库部署只由 [Files] 的 AfterInstall: EnsureFormalDb 完成（复制阶段目录已就绪）。 }
+  { 注意：CurPageChanged 在安装前的页面即触发，此时不可展开安装目录常量。
+    合规空库已随 _internal/database/ 打包，安装复制即就位，本回调只做环境探测展示。 }
 
   if (CurPageID = ProbePage.ID) and (not ProbeDone) then
   begin

@@ -63,6 +63,10 @@ def main() -> int:
     if probe_out:
         return _run_env_probe("" if probe_out == "--stdout--" else probe_out)
 
+    # 首次部署自愈：安装向导的复制若因权限/时机未生效，这里在启动前补齐，
+    # 确保 PRODUCTION 严格只读模式能找到正式库。已存在的任何文件一律不动。
+    _ensure_first_deploy()
+
     from apps.desktop.main import main as desktop_main
 
     try:
@@ -70,6 +74,50 @@ def main() -> int:
     except Exception as exc:
         # 界面绝不出现英文 Traceback：统一中文提示，细节落日志供排查。
         return _show_startup_error(exc)
+
+
+def _ensure_first_deploy() -> None:
+    """冻结环境下首次启动自检：缺正式库时从包内模板补齐（绝不覆盖已有数据）。
+
+    关键：PRODUCTION 模式下 get_project_root() 在 frozen 时返回 _internal，
+    程序实际读取的正式库是 <bundle>/database/guoxuan_library.db。
+    因此空库随包直接放入 database/（见 spec 的 datas），这里是二次兜底。
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        import shutil
+
+        # 包内 _MEIPASS（PyInstaller onedir 的 _internal 目录）
+        bundle = Path(getattr(sys, "_MEIPASS", "") or "")
+        if not bundle.is_dir():
+            bundle = Path(sys.executable).resolve().parent / "_internal"
+
+        # 主目标：程序真实读取的库位置 = <bundle>/database/guoxuan_library.db
+        main_db = bundle / "database" / "guoxuan_library.db"
+        # 模板来源：随包的 template_db（若 spec 已直接放入 database 则 template 仅作备份）
+        template_db = bundle / "template_db" / "guoxuan_library.db"
+        if not template_db.is_file():
+            template_db = main_db
+
+        if not main_db.is_file() and template_db.is_file() and template_db != main_db:
+            main_db.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(template_db, main_db)
+
+        # 次要：ProgramData 下的库/配置（安装向导写入；程序默认不使用，保留兼容）
+        data_root = Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "GuoxuanDrawingLibrary"
+        pd_db = data_root / "database" / "guoxuan_library.db"
+        if not pd_db.is_file() and template_db.is_file():
+            pd_db.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(template_db, pd_db)
+        target_cfg = data_root / "Config" / "local_settings.yaml"
+        default_cfg = bundle / "config" / "default_settings.yaml"
+        if not target_cfg.is_file() and default_cfg.is_file():
+            target_cfg.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(default_cfg, target_cfg)
+    except Exception:
+        # 自愈失败不阻断启动；真实错误会由 _show_startup_error 中文提示
+        pass
 
 
 def _show_startup_error(exc: BaseException) -> int:
