@@ -46,8 +46,9 @@ Name: "quicklaunchicon"; Description: "创建快速启动栏快捷方式"; Group
 
 [Files]
 Source: "{#SourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-; 文件复制完成后立即部署空库模板（AfterInstall 与界面无关，静默安装同样触发）
-Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: EnsureFormalDb
+Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 空库模板单独成条：其复制完成的瞬间调用 EnsureFormalDb（此时 {app} 已初始化、模板已就位）
+Source: "{#SourceDir}\_internal\template_db\guoxuan_library.db"; DestDir: "{app}\_internal\template_db"; Flags: ignoreversion; AfterInstall: EnsureFormalDb
 ; 安装向导专用探测工具（console CLI，独立 _internal 子目录，绝不与主程序混放）
 Source: "{#ProbeSourceDir}\{#ProbeExeName}"; DestDir: "{app}\EnvProbe"; Flags: ignoreversion
 Source: "{#ProbeSourceDir}\_internal\*"; DestDir: "{app}\EnvProbe\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -111,8 +112,9 @@ var
   Lines: TStringList;
   i: Integer;
 begin
-  { 首次部署：仅当正式库不存在时复制合规空库模板；已存在绝不覆盖用户数据 }
-  EnsureFormalDb;
+  { 注意：不可在此调用 EnsureFormalDb —— CurPageChanged 在安装前的页面即触发，
+    此时安装目录常量尚未初始化，展开它会抛运行时错误。
+    空库部署只由 [Files] 的 AfterInstall: EnsureFormalDb 完成（复制阶段目录已就绪）。 }
 
   if (CurPageID = ProbePage.ID) and (not ProbeDone) then
   begin
