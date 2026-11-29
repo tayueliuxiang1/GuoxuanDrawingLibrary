@@ -265,9 +265,37 @@ class ReviewBlockedPurgeWorker(QThread):
             self.failed.emit(friendly_exception(exc))
 
 
+class BlockedRequeueWorker(QThread):
+    """在后台把审校阻断记录退回待审，避免逐条更新阻塞 GUI 主线程。
+
+    只调用注入的 BlockedRequeueService，线程本身不做任何状态放宽；
+    进度信号为 (pct:int, text:str)，与审核页 ``_on_cleanup_progress`` 一致。
+    """
+
+    progressed = Signal(int, str)
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, service, library_id: int, expected_versions: Dict[int, int], parent=None):
+        super().__init__(parent)
+        self.service = service
+        self.library_id = int(library_id)
+        self.expected_versions = dict(expected_versions or {})
+
+    def run(self) -> None:
+        try:
+            result = self.service.requeue_all(
+                self.library_id,
+                expected_versions=dict(self.expected_versions),
+                progress_cb=lambda pct, msg: self.progressed.emit(int(pct), str(msg)),
+            )
+            self.completed.emit(result)
+        except Exception as exc:
+            self.failed.emit(friendly_exception(exc))
+
+
 class VoidWorker(CleanupWorker):
     """Use the bounded progress worker with BatchVoidService; no file deletion."""
-
 
 class LedgerImportWorker(QThread):
     """在后台线程中只读解析 Excel 历史总账并关联图库原始文件。"""

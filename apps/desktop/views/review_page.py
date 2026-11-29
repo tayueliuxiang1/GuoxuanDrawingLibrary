@@ -827,6 +827,7 @@ class ReviewPage(QWidget):
         self._worker: Optional[DrawingProcessWorker] = None
         self._cleanup_worker: Optional[VoidWorker] = None
         self._purge_worker: Optional[ReviewBlockedPurgeWorker] = None
+        self._requeue_worker = None  # BlockedRequeueWorker，延迟导入避免循环依赖
         self._cleanup_ids: List[int] = []
         self._thumb_cache: "OrderedDict[tuple, QIcon]" = OrderedDict()
         self.last_agent_report: Optional[AgentExecutionReport] = None
@@ -1036,6 +1037,14 @@ class ReviewPage(QWidget):
         self.purge_blocked_btn.setToolTip("物理删除所有审校阻断记录；拆分产物先隔离、校验后清除，源图不动")
         self.purge_blocked_btn.clicked.connect(self.purge_review_blocked)
         selection_bar.addWidget(self.purge_blocked_btn)
+        # 审校阻断退回待审：与"清理"相反——不删记录，只把状态退回人工待审队列。
+        # 场景：自动审校因环境/依赖问题误阻断，修好环境后需要让这些图纸重新可审。
+        self.requeue_blocked_btn = QPushButton("阻断退回待审")
+        self.requeue_blocked_btn.setToolTip(
+            "把审校阻断记录退回「待人工审核」队列；只改状态，不删除记录、不移动任何文件，\n"
+            "原阻断原因会保留在记录的退回历史里")
+        self.requeue_blocked_btn.clicked.connect(self.requeue_review_blocked)
+        selection_bar.addWidget(self.requeue_blocked_btn)
         l_lay.addLayout(selection_bar)
 
         self.drawings_table = QTableWidget(0, 10)
@@ -3706,6 +3715,112 @@ class ReviewPage(QWidget):
             worker.wait(5000)
         worker.deleteLater()
 
+    # ------------------------------------------------------------------
+    # 审校阻断退回待审（只改状态，不删记录、不动文件）
+    # ------------------------------------------------------------------
+    def _build_blocked_requeue_service(self):
+        from core.blocked_requeue import BlockedRequeueService
+        return BlockedRequeueService(self.ctx.db, audit_dir=self.ctx.logs_dir)
+
+    def requeue_review_blocked(self) -> None:
+        """把审校阻断记录退回待人工审核队列；二次确认后异步执行。"""
+        if self.is_processing():
+            self._show_guidance('请等待当前任务完成后再退回审校阻断。', 'warn')
+            return
+        if self.ctx.active_library_id is None:
+            self._show_guidance('请先选择当前图库再退回。', 'warn')
+            return
+
+        service = self._build_blocked_requeue_service()
+        try:
+            preview = service.preview(self.ctx.active_library_id)
+        except Exception as exc:
+            self._show_guidance(f'无法读取审校阻断列表：{friendly_exception(exc)}', 'error')
+            return
+        if not preview.get('count'):
+            self._show_guidance('当前图库没有审校阻断记录，无需退回。', 'info')
+            return
+
+        reasons = preview.get('reasons') or []
+        detail_lines = [
+            f'将把 {preview["count"]} 份审校阻断图纸退回「待人工审核」队列。',
+            f'涉及范围：{len(preview.get("run_ids") or [])} 个处理批次',
+        ]
+        if reasons:
+            detail_lines.append('阻断原因分布：')
+            detail_lines.extend(f'  · {item["label"]}：{item["count"]} 份' for item in reasons[:5])
+        detail_lines.extend([
+            '只修改审核状态，不删除任何记录，不移动或删除任何文件。',
+            '原阻断原因会写入该记录的退回历史，可随时追溯。',
+            '退回后这些图纸进入人工复核，不会自动变成已确认或已入库。',
+        ])
+
+        from apps.desktop.views.workflow_actions import confirm_action
+        if not confirm_action(
+            self, '阻断退回待审',
+            f'将 {preview["count"]} 份审校阻断图纸退回待人工审核队列。',
+            '\n'.join(detail_lines), execute_text='确认退回',
+        ):
+            return
+
+        self._start_requeue_blocked_async(service, preview.get('versions') or {})
+
+    def _start_requeue_blocked_async(self, service, versions: Dict[int, int]) -> bool:
+        worker = getattr(self, '_requeue_worker', None)
+        if worker is not None and worker.isRunning():
+            self._show_guidance('退回任务正在进行，请稍候。', 'warn')
+            return False
+        self._set_processing_state(True, '⏳ 正在把审校阻断记录退回待审…')
+        from apps.desktop.views.workers import BlockedRequeueWorker
+        worker = BlockedRequeueWorker(service, self.ctx.active_library_id, versions, parent=self)
+        worker.progressed.connect(self._on_cleanup_progress)
+        worker.completed.connect(self._on_requeue_blocked_completed)
+        worker.failed.connect(self._on_requeue_blocked_failed)
+        worker.finished.connect(self._clear_requeue_worker)
+        self._requeue_worker = worker
+        worker.start()
+        return True
+
+    def _on_requeue_blocked_completed(self, result: Any) -> None:
+        result = dict(result or {})
+        count = result.get('requeued', 0)
+        message = f'已退回 {count} 份审校阻断图纸，转入待人工审核队列。'
+        reasons = result.get('reasons') or []
+        if reasons:
+            message += '（' + '；'.join(f'{r["label"]} {r["count"]} 份' for r in reasons[:3]) + '）'
+        try:
+            from apps.desktop.views.workflow_actions import action_report
+            self._last_ui_report_path = action_report(self.ctx, 'requeue_review_blocked', result)
+        except Exception:
+            pass
+        self.ctx.emit_event('REVIEW_BLOCKED_REQUEUED', message, extra=result)
+        self.refresh()
+        self._set_processing_state(False, message)
+        self._show_guidance(message, 'info')
+        if self.on_data_changed:
+            self.on_data_changed()
+
+    def _on_requeue_blocked_failed(self, err_text: str) -> None:
+        message = f'退回待审未完成：{friendly_error(err_text)}'
+        self._show_guidance(message, 'error')
+        self.ctx.emit_event('REVIEW_BLOCKED_REQUEUE_FAILED', message, level='WARNING')
+        self.refresh()
+        self._set_processing_state(False, message)
+        if self.on_data_changed:
+            self.on_data_changed()
+
+    def _clear_requeue_worker(self) -> None:
+        from apps.desktop.views.workers import BlockedRequeueWorker
+        sender = self.sender()
+        worker = sender if isinstance(sender, BlockedRequeueWorker) else getattr(self, '_requeue_worker', None)
+        if worker is None:
+            return
+        if worker is getattr(self, '_requeue_worker', None):
+            self._requeue_worker = None
+        if worker.isRunning():
+            worker.wait(5000)
+        worker.deleteLater()
+
     def _start_cleanup_async(self, ids: List[int], versions: Dict[int, int]) -> bool:
         """后台执行受控作废，保留文件和记录。"""
         if self._cleanup_worker is not None and self._cleanup_worker.isRunning():
@@ -4023,6 +4138,8 @@ class ReviewPage(QWidget):
         self.batch_confirm_btn.setEnabled(not running)
         if hasattr(self, "purge_blocked_btn"):
             self.purge_blocked_btn.setEnabled(not running)
+        if hasattr(self, "requeue_blocked_btn"):
+            self.requeue_blocked_btn.setEnabled(not running)
         # 后台任务运行期间冻结列表切行：切行会触发图纸切换与表单重载，
         # 与正在进行的作废/入库事务叠加会造成同一图纸并发重入。
         if hasattr(self, "drawings_table"):
