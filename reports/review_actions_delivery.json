@@ -1,0 +1,23 @@
+{
+  "scope": "审核清理、逐组批量入库、同编号不同文件类别补充源Excel、事务临时文件清理",
+  "risk_level": "L3",
+  "source_sha256": {
+    "apps/desktop/views/review_page.py": "c93a183e55ffeb9bfa3d785f74f6565ba8ff098aa1bfbabc3f9d1d20256f82ea",
+    "core/rejected_cleanup.py": "058804d1a585b66a328d6b8f905746e67e6b95c82d99542f245f0110e3ca880c",
+    "core/database.py": "1834a2bf00454f8ede619e5a4fe52fa5c33989903dd5a723320b7788e2994cb7",
+    "core/admission.py": "d656f18d673e3925c839a9aefd69e18f44c67c6f93209f240b1e38f5da96462d",
+    "core/ledger_editor.py": "8321098834325f28db87b39c2352f455203523781ee541574d5cbf22f2dcf2aa",
+    "modules/ledger_admission.py": "46b703d4ff6ae896b3652ee381835993d608d9f79d1746149d20267a4799e791"
+  },
+  "junit": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\.governance_runs\\review_actions_delivery.xml",
+  "junit_sha256": "f8328b4e2a3483521262d2f13c46624f794e54919ef5f0c6b3628c5cba71b552",
+  "result": {
+    "tests": 58,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "production_data_modified": false,
+  "full_suite": "NOT RUN",
+  "global_governance": "BLOCKED: 原有基准与规则、策略、schema及业务数据库存在差异；未修改治理文件或更新基准。"
+}

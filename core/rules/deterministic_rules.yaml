@@ -1,0 +1,148 @@
+# 确定性离线工程规则库 (GuoxuanDrawingLibrary)
+version: "1.0.0"
+description: "纯离线机械工程规则：材质规范化、三级冲突判定、文件工程角色配套、身份与防误并规则、表面处理比对"
+
+material_rules:
+  alloys:
+    - "6005A"
+    - "6005"
+    - "6061"
+    - "6063"
+    - "6082"
+    - "5052"
+    - "3003"
+  steel_grades:
+    - "B340LA"
+    - "DP780"
+    - "Q345"
+    - "Q235"
+    - "Q235B"
+  tempers:
+    - "T66"
+    - "T4"
+    - "T5"
+    - "T6"
+    - "H112"
+    - "H24"
+    - "O"
+  conflict_levels:
+    exact_match:
+      rule_id: "MAT-000"
+      severity: "info"
+      requires_human_review: false
+      reason: "材质规范化后完全一致"
+      recommendation: "自动通过"
+    diff_alloy:
+      rule_id: "MAT-001"
+      severity: "error"
+      requires_human_review: true
+      reason: "合金牌号不一致，属于本质材料差异，禁止自动通过"
+      recommendation: "需技术质量部门核对设计变更单或原材料采购标准"
+    same_alloy_diff_temper:
+      rule_id: "MAT-002"
+      severity: "warning"
+      requires_human_review: true
+      reason: "同牌号热处理状态冲突（如 T5 与 T6 时效工艺差异），存在强度级别差异"
+      recommendation: "需工艺审核人员确认时效要求与实际交货状态"
+    partial_match:
+      rule_id: "MAT-004"
+      severity: "warning"
+      requires_human_review: true
+      reason: "材质牌号一致但一方缺少热处理状态（部分识别），不判定为冲突"
+      recommendation: "保留已有完整材质数据，提示人工核对热处理状态，不阻断审核"
+    missing:
+      rule_id: "MAT-003"
+      severity: "unknown"
+      requires_human_review: true
+      reason: "图纸或总账缺少有效铝合金材质登记，严禁基于默认值猜测自动补全"
+      recommendation: "移入待审工作台由人工复核图面标题栏与技术要求"
+
+file_role_rules:
+  roles:
+    cad_source:
+      extensions:
+        - ".dwg"
+        - ".dxf"
+      description: "CAD工程源文件"
+    signed_archive:
+      keywords:
+        - "会签"
+        - "签批"
+        - "受控扫描"
+        - "signed"
+      extensions:
+        - ".pdf"
+        - ".png"
+        - ".jpg"
+        - ".jpeg"
+        - ".tif"
+        - ".tiff"
+        - ".bmp"
+      description: "受控会签归档件/扫描件"
+    pdf_release:
+      extensions:
+        - ".pdf"
+      description: "PDF受控下发件（不含会签关键词）"
+  aggregation:
+    group_as_package:
+      rule_id: "ROLE-001"
+      severity: "info"
+      action: "group_as_package"
+      requires_human_review: false
+      reason: "同图号多格式合法工程配套（CAD源文件 + PDF下发件 + 会签归档件）"
+      recommendation: "自动聚合为图组（Package），不标记为重复文件"
+    version_conflict:
+      rule_id: "ROLE-002"
+      severity: "warning"
+      action: "version_conflict"
+      requires_human_review: true
+      reason: "同图号同一工程角色存在多个不同内容（Hash不一致）的文件，存在版本冲突"
+      recommendation: "阻断自动入库，移交人工对比图纸版本及修改历史"
+
+identity_rules:
+  die_number:
+    pattern: "^HJG-[A-Z0-9-]+$"
+    identity_type: "die_number"
+    rule_id: "ID-001"
+    severity: "info"
+    requires_human_review: false
+    reason: "识别为厂内挤压模具代号（HJG-前缀），非外部客户产品图号"
+    recommendation: "关联至模具账本，保留模具与型材的对应映射"
+  mirror_part:
+    pattern: "-(L|R)$"
+    identity_type: "mirror_part"
+    rule_id: "ID-002"
+    severity: "warning"
+    requires_human_review: true
+    reason: "识别为对称镜像件后缀（-L/-R），属于物理空间对称零件，严禁自动合并"
+    recommendation: "独立建立零件图纸档案，并在系统中建立左右件对称关联"
+  standard_part:
+    identity_type: "standard_part"
+    rule_id: "ID-000"
+    severity: "info"
+    requires_human_review: false
+    reason: "识别为常规零件图号"
+    recommendation: "按标准流程处理"
+
+surface_treatment_keywords:
+  keywords:
+    - "粉末喷涂"
+    - "阳极氧化"
+    - "导电氧化"
+    - "喷涂"
+    - "钝化"
+    - "本色"
+    - "拉丝"
+    - "喷砂"
+  conflict:
+    rule_id: "SURF-001"
+    severity: "warning"
+    requires_human_review: true
+    reason: "图纸技术要求与总账登记的表面处理工艺存在冲突"
+    recommendation: "人工核对最新表面处理工艺规范并同步更新总账"
+  match:
+    rule_id: "SURF-000"
+    severity: "info"
+    requires_human_review: false
+    reason: "表面处理要求一致"
+    recommendation: "自动通过"

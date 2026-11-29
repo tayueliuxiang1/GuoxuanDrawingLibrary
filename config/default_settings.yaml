@@ -1,0 +1,56 @@
+app:
+  name: "国轩图库管理系统"
+  english_name: "Guoxuan Drawing Library Management System"
+  version: "0.1.0-alpha"
+  language: "zh-CN"
+  theme: "light"
+  data_root: ""
+  first_run_completed: false
+
+database:
+  sqlite_path: "database/guoxuan_library.db"
+  wal_mode: true
+
+paths:
+  original_dataset: "original_dataset"
+  golden_dataset: "golden_dataset"
+  sandbox: "sandbox"
+  production: "production"
+  backups: "backups"
+  reports: "reports"
+  logs: "logs"
+  skills: "skills"
+
+autocad:
+  prefer_mode: "accoreconsole"
+  accoreconsole_path: "C:\\Program Files\\Autodesk\\AutoCAD 2027\\accoreconsole.exe"
+  acad_exe_path: "C:\\Program Files\\Autodesk\\AutoCAD 2027\\acad.exe"
+  com_prog_id: "AutoCAD.Application.26"
+  timeout_seconds: 60
+  isolate_profile: true
+
+excel:
+  prefer_mode: "com"
+  com_prog_id: "Excel.Application"
+  visible: false
+  display_alerts: false
+
+ai:
+  provider: "deepseek"
+  base_url: "https://api.deepseek.com"
+  api_key_env: "DEEPSEEK_API_KEY"
+  text_model: "deepseek-chat"
+  reasoner_model: "deepseek-reasoner"
+  vision_model: ""
+  monthly_budget_usd: 10.0
+  max_retries: 2
+  timeout_seconds: 30
+  prefer_deterministic_first: true
+  fallback_on_api_error: true
+
+safety:
+  protect_original_dataset: true
+  protect_golden_dataset: true
+  require_backup_before_modify: true
+  require_user_approval_for_production: true
+  forbid_guess_drawing_no: true

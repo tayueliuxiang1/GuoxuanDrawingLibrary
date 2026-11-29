@@ -1,0 +1,164 @@
+"""国轩图库管理系统桌面应用启动入口。"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Optional
+
+from PySide6.QtCore import QLibraryInfo, QTranslator
+from PySide6.QtWidgets import QApplication
+
+from apps.desktop.context import AppContext
+from apps.desktop.html_catalog_sync import start_html_catalog_sync
+from apps.desktop.theme import LIGHT_WORKBENCH_QSS
+from apps.desktop.views.first_run_dialog import FirstRunDialog
+from apps.desktop.views.main_window import MainWindow
+
+
+def create_application(
+    *,
+    project_root: Optional[Path] = None,
+    db_path: Optional[str | Path] = None,
+    sandbox_dir: Optional[str | Path] = None,
+    data_root: Optional[str | Path] = None,
+    mode: Optional[str] = None,
+    skip_first_run_dialog: bool = False,
+    argv: Optional[list[str]] = None,
+) -> tuple[QApplication, MainWindow, AppContext]:
+    """初始化 QApplication、AppContext 与主窗口（同时供正式启动和 GUI 自动化测试复用）。"""
+    from core.runtime import RuntimeMode
+
+    parsed_mode = RuntimeMode(mode) if mode is not None else None
+    ctx = AppContext(
+        project_root=project_root,
+        db_path=db_path,
+        sandbox_dir=sandbox_dir,
+        data_root=data_root,
+        mode=parsed_mode,
+    )
+    app = QApplication.instance() or QApplication(argv or sys.argv)
+    if app.findChild(QTranslator, "QtSimplifiedChinese") is None:
+        translator = QTranslator(app)
+        if translator.load("qtbase_zh_CN", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+            translator.setObjectName("QtSimplifiedChinese")
+            app.installTranslator(translator)
+        else:
+            translator.deleteLater()
+
+    app.setStyle("Fusion")
+    font = app.font()
+    font.setFamilies(["Microsoft YaHei", "PingFang SC", "Segoe UI"])
+    app.setFont(font)
+    app.setStyleSheet(LIGHT_WORKBENCH_QSS)
+
+    ctx.emit_event(
+        "APP_START",
+        "桌面端启动",
+        extra={
+            "runtime_id": ctx.runtime.identity.runtime_id,
+            "runtime_mode": ctx.runtime.mode.value,
+            "db_path": str(ctx.db_path),
+            "sandbox_dir": str(ctx.sandbox_dir),
+            "logs_dir": str(ctx.logs_dir),
+            "isolated_db": ctx.is_isolated_db,
+        },
+    )
+
+    # 首次启动选择数据根目录引导（隔离测试模式禁止弹出并写回仓库配置）
+    if not ctx.settings.app.first_run_completed and not skip_first_run_dialog and not ctx.is_isolated_db:
+        default_root = ctx.settings.app.data_root or str(ctx.project_root)
+        # 首次启动自动扫描本机外部软件（CAD/Excel/依赖等），把清单交给引导弹窗展示；
+        # 探测异常不能阻断启动，失败时退化为只显示 CAD 兼容提示。
+        from modules.env_probe import (
+            check_autocad_compatibility,
+            collect_environment_report,
+            format_setup_probe_lines,
+        )
+
+        _cad_warning = check_autocad_compatibility(ctx.settings).warning
+        _env_lines: list[str] | None = None
+        try:
+            _env_lines = format_setup_probe_lines(collect_environment_report(ctx.settings))
+        except Exception:
+            _env_lines = None
+        dlg = FirstRunDialog(
+            default_root=default_root,
+            autocad_warning=_cad_warning,
+            env_probe_lines=_env_lines,
+        )
+        if dlg.exec():
+            ctx.settings.app.data_root = dlg.selected_root
+            ctx.settings.app.first_run_completed = True
+            ctx.config_manager.save_local(ctx.settings)
+            ctx.db.set_state("data_root", dlg.selected_root)
+
+    win = MainWindow(ctx)
+    return app, win, ctx
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="启动国轩图库管理系统桌面端")
+    parser.add_argument(
+        "--skip-wizard",
+        action="store_true",
+        help="跳过首次启动数据根目录选择弹窗（使用默认根目录）",
+    )
+    parser.add_argument(
+        "--project-root",
+        default=None,
+        help="覆盖工作区根目录（可选，默认使用正式仓库根目录）",
+    )
+    parser.add_argument(
+        "--data-root",
+        default=None,
+        help="指定独立运行数据根目录（等同 GDL_DATA_ROOT）",
+    )
+    parser.add_argument(
+        "--mode",
+        default=None,
+        choices=["PRODUCTION", "LOCAL_TEST", "VM_TEST", "MAINTENANCE", "RESTORE"],
+        help="显式指定运行环境模式",
+    )
+    parser.add_argument(
+        "--db-path",
+        default=None,
+        help="指定独立隔离 SQLite 数据库路径（如用于真实图纸试跑与隔离验收，避免写入正式库）",
+    )
+    parser.add_argument(
+        "--sandbox-dir",
+        default=None,
+        help="指定独立沙箱输出目录（如用于试跑导出文件与临时运行日志隔离）",
+    )
+    parser.add_argument(
+        "--smoke-ms",
+        type=int,
+        default=0,
+        help="冒烟测试模式：显示窗口指定毫秒后自动退出（0 表示正常交互运行）",
+    )
+    args, unknown = parser.parse_known_args()
+
+    app, win, ctx = create_application(
+        project_root=Path(args.project_root).resolve() if args.project_root else None,
+        db_path=args.db_path,
+        sandbox_dir=args.sandbox_dir,
+        data_root=args.data_root,
+        mode=args.mode,
+        skip_first_run_dialog=args.skip_wizard,
+        argv=[sys.argv[0]] + unknown,
+    )
+    win.show()
+    if args.smoke_ms <= 0:
+        start_html_catalog_sync(ctx)
+
+    if args.smoke_ms > 0:
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(args.smoke_ms, app.quit)
+
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

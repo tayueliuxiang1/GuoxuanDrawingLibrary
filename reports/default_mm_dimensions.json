@@ -1,0 +1,21 @@
+{
+  "source_sha256": {
+    "modules/profile_dimensions.py": "c59ddf09acbaf62b02bff0dc7003b047e40c1500410c664f71028ba640f56889",
+    "modules/section_preview.py": "1a1aded396b329de4c35e519202855ec82bebfce2d21ea7401af43873b843ee3",
+    "tests/unit/test_profile_dimensions.py": "5d72bfa77cd974ea236aefc5dab452429603b87b1047ab5c240f6f0b550e6613",
+    "tests/integration/test_section_preview.py": "69a6e0f15bcf5f85a982a87e235f5825f62a83c27432ae6c9db21f4540f96a51",
+    "tests/integration/test_ledger_admission.py": "b2178bd60306b04a1d52fcf1544d497f8c7986103f4e5a21d21794cd584a2783"
+  },
+  "junit": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\.governance_runs\\default_mm_delivery.xml",
+  "junit_sha256": "9145ea539451f3d109bdbb360508a5c1377d13c3d41844c24f64bdb5f1426174",
+  "verification": {
+    "tests": 51,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "rule": "单位不明或冲突的可靠主体标注按毫米填写；明确支持的其他单位换算；无可靠标注不补数",
+  "production_data_modified": false,
+  "full_suite": "NOT RUN",
+  "governance_baseline_updated": false
+}

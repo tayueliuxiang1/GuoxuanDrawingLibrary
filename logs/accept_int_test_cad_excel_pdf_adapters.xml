@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="2.841" timestamp="2026-11-21T10:13:05.715723+08:00" hostname="WIN-8U4GEJA5DT2"><testcase classname="tests.integration.test_cad_excel_pdf_adapters" name="test_environment_probe_collects_host_facts" time="0.827"><failure message="KeyError: 'AutoCAD 2027'">def test_environment_probe_collects_host_facts() -&gt; None:
+        cfg = ConfigManager()
+        report = collect_environment_report(cfg.settings)
+        assert "Windows" in report.os_info
+        comp_map = {c.name: c for c in report.components}
+&gt;       assert comp_map["AutoCAD 2027"].available is True
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'AutoCAD 2027'
+
+tests\integration\test_cad_excel_pdf_adapters.py:22: KeyError</failure></testcase><testcase classname="tests.integration.test_cad_excel_pdf_adapters" name="test_dxf_and_excel_readonly_adapters" time="0.085" /><testcase classname="tests.integration.test_cad_excel_pdf_adapters" name="test_pdf_summary_adapter" time="0.450" /></testsuite></testsuites>

@@ -1,0 +1,363 @@
+policy_version: "1.0.0"
+project_name: "GuoxuanDrawingLibrary"
+mode: "rd_experiment"
+description: "国轩图库管理系统统一开发治理策略（V1.0：研发期授权开发目录直接增量迭代，自主试验/高危验证/破坏性测试入 sandbox/，关键安全门禁与真实资产严格保护）"
+
+# 研发直接开发与 Sandbox 分层界定（与 AGENTS.md、.agents/rules/project-governance.md 一致）
+development_boundaries:
+  direct_dev_allowed_in_rd_mode: true
+  direct_dev_roots:
+    - "apps"
+    - "core"
+    - "modules"
+    - "skills"
+    - "tests"
+    - "docs"
+    - "governance"
+    - "tools"
+  sandbox_required_for:
+    - "autonomous_experimental_changes"
+    - "high_risk_algorithm_validation"
+    - "destructive_or_bulk_tests"
+  strictly_protected_assets:
+    - "original_dataset"
+    - "golden_dataset"
+    - "production"
+    - "backups"
+    - "database/guoxuan_library.db"
+    - "630_ledger_excel"
+
+# 自保护策略：任何脚本与内置 Agent 不得自行修改本文件扩大写入权限、降低风险级别或绕过测试
+self_protection:
+  forbid_policy_self_expansion: true
+  forbid_self_approval: true
+  require_explicit_approval_to_modify_policy: true
+  protect_reviewer_and_security_gates: true
+  cli_flag_not_human_identity: true
+
+# 研发试验阶段默认允许开发改动的目录/文件；受保护数据与关键业务账本仍严格只读
+allowed_write_roots:
+  - "apps"
+  - "core"
+  - "modules"
+  - "skills"
+  - "tests"
+  - "docs"
+  - "reports"
+  - "governance"
+  - "tools"
+  - ".agents"
+  - ".governance_runs"
+  - "sandbox"
+  - "AGENTS.md"
+  - "README.md"
+  - "pyproject.toml"
+  - ".gitignore"
+
+# 严格受保护资产（正常开发与 Agent 任务禁止写入，触发即报错阻断）
+protected_roots:
+  - "original_dataset"
+  - "golden_dataset"
+  - "production"
+  - "backups"
+
+# 不应在普通治理测试中随意改写的敏感基线/核心运行文件（可通过基线锁校验其稳定性）
+protected_files:
+  - "database/guoxuan_library.db"
+  - "database/schema.sql"
+  - ".agents/rules/project-governance.md"
+  - ".agents/skills.json"
+  - "AGENTS.md"
+
+protected_patterns:
+  - "original_dataset/**"
+  - "golden_dataset/**"
+  - "production/**"
+  - "backups/**"
+  - "*630*.xls*"
+
+risk_levels:
+  L0:
+    name: "文档与非执行内容"
+    description: "纯说明文档、规则补充文本与报告，不改变可执行代码或受保护规则语义"
+    allow_split_downgrade: false
+    approval_required: false
+    path_globs:
+      - "README.md"
+      - "docs/**"
+      - "reports/**"
+      - ".agents/skills/**/SKILL.md"
+      - ".agents/skills/**/references/**"
+      - "*.md"
+      - "*.txt"
+    required_tiers:
+      - "boundary_and_rule_compat_check"
+
+  L1:
+    name: "普通局部工具与小范围修复"
+    description: "独立工具函数、哈希/日志/配置辅助、环境探针及局部单元测试（研发阶段免审批直接自动化验证）"
+    allow_split_downgrade: false
+    approval_required: false
+    path_globs:
+      - "core/hashing.py"
+      - "core/logger.py"
+      - "core/config.py"
+      - "core/ai/cost_tracker.py"
+      - "modules/env_probe.py"
+      - "modules/split_models.py"
+      - "modules/spatial_index.py"
+      - "modules/dataset_inventory.py"
+      - "apps/desktop/theme.py"
+      - "tests/unit/test_config_and_hashing.py"
+      - "tests/unit/test_m1_cad_and_rules.py"
+      - "tests/unit/test_m2_spatial_and_frames.py"
+    required_tiers:
+      - "unit_targeted"
+
+  L2:
+    name: "跨模块接口、数据库与集成流程"
+    description: "跨模块拆分/导出引擎、数据库接口、任务状态机、工作台界面、治理工具（自动附加集成测试，免繁琐生产审批）"
+    allow_split_downgrade: false
+    approval_required: false
+    path_globs:
+      - "core/database.py"
+      - "core/task_manager.py"
+      - "core/sandbox_manager.py"
+      - "core/skills_loader.py"
+      - "core/ai/**"
+      - "modules/autocad_bridge.py"
+      - "modules/cad_parser.py"
+      - "modules/pdf_parser.py"
+      - "modules/ocr_engine.py"
+      - "modules/dwg_splitter.py"
+      - "modules/dxf_splitter.py"
+      - "modules/pdf_splitter.py"
+      - "modules/drawing_split_engine.py"
+      - "modules/split_exporter.py"
+      - "modules/excel_bridge.py"
+      - "modules/excel_catalog.py"
+      - "modules/library_audit.py"
+      - "modules/round3_baseline.py"
+      - "apps/desktop/**"
+      - "governance/policy_loader.py"
+      - "tools/governance/**"
+      - "tests/integration/**"
+      - "tests/gui/**"
+      - "tests/governance/**"
+    required_tiers:
+      - "unit_targeted"
+      - "integration_targeted"
+
+  L3:
+    name: "高危核心逻辑、图号自动确认、Reviewer、权限与数据安全"
+    description: "图号自动确认规则、Reviewer 独立审校、幂等账本、安全权限、Schema、Golden 基准、策略配置及正式发布"
+    allow_split_downgrade: false
+    approval_required: true
+    path_globs:
+      - "modules/drawing_identity.py"
+      - "modules/golden_validator.py"
+      - "core/security.py"
+      - "core/agent/reviewer.py"
+      - "core/agent/broker.py"
+      - "core/agent/ledger.py"
+      - "core/agent/orchestrator.py"
+      - "core/agent/contracts.py"
+      - "database/schema.sql"
+      - "governance/policy.yaml"
+      - "AGENTS.md"
+      - ".agents/rules/**"
+      - "original_dataset/**"
+      - "golden_dataset/**"
+      - "production/**"
+      - "tests/golden/**"
+      - "tests/unit/test_security_and_sandbox.py"
+      - "tests/unit/test_drawing_identity.py"
+      - "tests/integration/test_stage1_local_first_agent.py"
+    required_tiers:
+      - "unit_targeted"
+      - "integration_targeted"
+      - "l3_security_and_negative"
+
+# 仅对危险操作设立审批门禁（普通 L0/L1/L2 研发迭代保持免审批高效流转）
+approval_required_actions:
+  - action_id: "modify_reviewer_or_auto_confirm"
+    description: "修改图号自动确认逻辑、Reviewer 独立审校裁决或反例安全门禁"
+    min_risk_level: "L3"
+    approver: "human_owner"
+    allow_agent_self_approval: false
+  - action_id: "modify_protected_data_or_golden"
+    description: "改写 original_dataset/、golden_dataset/、production/ 或 630 条 Excel 台账"
+    min_risk_level: "L3"
+    approver: "human_owner"
+    allow_agent_self_approval: false
+  - action_id: "modify_security_or_policy_permissions"
+    description: "放宽安全边界、修改 governance/policy.yaml 权限策略或调整 AGENTS 规则"
+    min_risk_level: "L3"
+    approver: "human_owner"
+    allow_agent_self_approval: false
+  - action_id: "formal_merge_or_production_release"
+    description: "将实验分支成果正式合入主代码库或执行生产发布"
+    min_risk_level: "L3"
+    approver: "human_owner"
+    allow_agent_self_approval: false
+
+test_requirements:
+  forbid_skip_on_selector_failure: true
+  require_explicit_not_run_for_unexecuted: true
+  forbid_conflating_skipped_or_not_run_with_pass: true
+  stage_end_requires_full_regression: true
+  invalidate_cached_results_on_source_change: true
+  # 始终存在的核心 L3 必选安全/反例/契约测试（绝不可跳过）
+  mandatory_l3_tests:
+    - "tests/unit/test_security_and_sandbox.py"
+    - "tests/golden/test_golden_contract.py"
+    - "tests/unit/test_drawing_identity.py"
+    - "tests/integration/test_dxf_and_pdf_split.py"
+  # 当项目中存在 Agent 阶段1 Reviewer 集成测试时同样强制纳入且不可跳过
+  conditional_mandatory_l3_tests:
+    - "tests/integration/test_stage1_local_first_agent.py"
+  l3_non_skippable_keywords:
+    - "security"
+    - "golden_contract"
+    - "drawing_identity"
+    - "stage1_local_first_agent"
+  tier_behaviors:
+    L0:
+      run_pytest_by_default: false
+      require_boundary_verification: true
+    L1:
+      run_pytest_by_default: true
+      include_reverse_dependents: false
+      include_integration: false
+    L2:
+      run_pytest_by_default: true
+      include_reverse_dependents: true
+      include_integration: true
+    L3:
+      run_pytest_by_default: true
+      include_reverse_dependents: true
+      include_integration: true
+      include_mandatory_l3_security_tests: true
+      include_negative_and_boundary_tests: true
+
+module_test_map:
+  "core/hashing.py":
+    - "tests/unit/test_config_and_hashing.py"
+  "core/config.py":
+    - "tests/unit/test_config_and_hashing.py"
+  "core/logger.py":
+    - "tests/unit/test_config_and_hashing.py"
+  "core/database.py":
+    - "tests/unit/test_database_and_tasks.py"
+    - "tests/gui/test_review_workbench.py"
+  "core/task_manager.py":
+    - "tests/unit/test_database_and_tasks.py"
+  "core/sandbox_manager.py":
+    - "tests/unit/test_security_and_sandbox.py"
+  "core/security.py":
+    - "tests/unit/test_security_and_sandbox.py"
+  "core/skills_loader.py":
+    - "tests/integration/test_skills_loader.py"
+  "core/ai/*":
+    - "tests/unit/test_ai_provider.py"
+  "core/agent/*":
+    - "tests/integration/test_stage1_local_first_agent.py"
+    - "tests/unit/test_security_and_sandbox.py"
+    - "tests/unit/test_database_and_tasks.py"
+  "database/schema.sql":
+    - "tests/unit/test_database_and_tasks.py"
+  "modules/env_probe.py":
+    - "tests/integration/test_cad_excel_pdf_adapters.py"
+  "modules/drawing_identity.py":
+    - "tests/unit/test_drawing_identity.py"
+    - "tests/unit/test_m1_cad_and_rules.py"
+    - "tests/integration/test_dxf_and_pdf_split.py"
+  "modules/cad_parser.py":
+    - "tests/unit/test_m1_cad_and_rules.py"
+    - "tests/unit/test_m2_spatial_and_frames.py"
+    - "tests/integration/test_dxf_and_pdf_split.py"
+  "modules/spatial_index.py":
+    - "tests/unit/test_m2_spatial_and_frames.py"
+  "modules/split_models.py":
+    - "tests/unit/test_m1_cad_and_rules.py"
+    - "tests/integration/test_dxf_and_pdf_split.py"
+  "modules/dxf_splitter.py":
+    - "tests/integration/test_dxf_and_pdf_split.py"
+    - "tests/unit/test_m2_spatial_and_frames.py"
+  "modules/dwg_splitter.py":
+    - "tests/integration/test_dwg_autocad2027_split.py"
+  "modules/autocad_bridge.py":
+    - "tests/integration/test_dwg_autocad2027_split.py"
+  "modules/pdf_parser.py":
+    - "tests/integration/test_m3_pdf_ocr_and_gui.py"
+    - "tests/integration/test_dxf_and_pdf_split.py"
+  "modules/ocr_engine.py":
+    - "tests/integration/test_m3_pdf_ocr_and_gui.py"
+  "modules/pdf_splitter.py":
+    - "tests/integration/test_dxf_and_pdf_split.py"
+    - "tests/integration/test_m3_pdf_ocr_and_gui.py"
+  "modules/split_exporter.py":
+    - "tests/integration/test_dxf_and_pdf_split.py"
+  "modules/drawing_split_engine.py":
+    - "tests/integration/test_dxf_and_pdf_split.py"
+    - "tests/gui/test_review_workbench.py"
+  "modules/dataset_inventory.py":
+    - "tests/unit/test_round3_inventory_excel_audit.py"
+  "modules/round3_baseline.py":
+    - "tests/unit/test_round3_inventory_excel_audit.py"
+  "modules/excel_bridge.py":
+    - "tests/integration/test_cad_excel_pdf_adapters.py"
+    - "tests/unit/test_round3_inventory_excel_audit.py"
+  "modules/excel_catalog.py":
+    - "tests/unit/test_round3_inventory_excel_audit.py"
+  "modules/library_audit.py":
+    - "tests/unit/test_round3_inventory_excel_audit.py"
+  "modules/golden_validator.py":
+    - "tests/golden/test_golden_contract.py"
+  "apps/desktop/**":
+    - "tests/gui/test_desktop_gui.py"
+    - "tests/gui/test_review_workbench.py"
+    - "tests/integration/test_m3_pdf_ocr_and_gui.py"
+  "governance/**":
+    - "tests/governance/test_development_governance.py"
+  "tools/governance/**":
+    - "tests/governance/test_development_governance.py"
+  ".agents/**":
+    - "tests/governance/test_development_governance.py"
+    - "tests/integration/test_skills_loader.py"
+  "AGENTS.md":
+    - "tests/governance/test_development_governance.py"
+
+maximum_retries:
+  per_step: 2
+  test_rerun_after_fix: 2
+  llm_fallback: 1
+  halt_on_unrecoverable_error: true
+
+baseline_validation:
+  prefer_git_diff: true
+  fallback_when_no_git_history: "sha256_manifest"
+  never_claim_git_history_when_empty: true
+  baseline_state_file: "governance/baseline_state.json"
+  hash_algorithm: "sha256"
+  require_hash_match_on_protected_roots: true
+
+report_requirements:
+  output_dir: ".governance_runs"
+  require_json_contract: true
+  require_markdown_summary: true
+  forbid_pass_without_test_evidence: true
+  forbid_pass_on_selector_failure: true
+  forbid_pass_when_protected_changed: true
+  forbid_pass_on_stale_baseline_tests: true
+  required_sections:
+    - "workspace_and_boundary"
+    - "baseline_and_diff_method"
+    - "risk_classification"
+    - "changed_files_and_impacted_modules"
+    - "test_execution_breakdown"
+    - "stale_and_unverified_scopes"
+    - "failure_attribution"
+    - "protected_assets_verification"
+    - "approval_required_items"
+    - "acceptance_decision"

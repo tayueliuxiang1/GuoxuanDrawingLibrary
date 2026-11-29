@@ -1,0 +1,9 @@
+{
+  "attestation_version": "1.0.0",
+  "approver": "human_owner",
+  "authorized_at": "2026-11-23T09:00:00+08:00",
+  "reason": "正式收口与治理基线重锚：将本周期已全量验绿的四类改动纳入新基线——(1)性能提速阶段一&二（AutoCAD 单会话批量预览、OCR 单例与小图 LRU 缓存、S2 复用 S1 证据、多页 PDF 受控并发）；(2)查图页截面宽高区间反查(P1)与导入页明确张数进度/安全取消(P2)；(3)桌面端跨表补数与自动核对独立页签(方案A，接通628条历史总账)及UI排版修复；(4)审核页手动框选截面图功能及入库/总账联动。",
+  "authorization_evidence": "用户本次会话明确指令：『请对国轩图库（GuoxuanDrawingLibrary）执行一次正式收口与治理基线重锚（Rebaseline），将本周期已验证通过的全部功能与性能优化正式纳入 governance/ 新基线。』并逐项列明上述四类收口改动，且要求全量回归 100% 全绿后重锚、最终 preflight 零漂移。",
+  "policy_sha256": "6c5fa1b0e97410187f7d89f2aec2b45e32b2a5b8814ca92fb390cf902be10073",
+  "authorized_paths": {}
+}

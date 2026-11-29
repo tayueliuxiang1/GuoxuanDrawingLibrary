@@ -1,0 +1,422 @@
+{
+  "sources_count": 4,
+  "raw_frames_total": 38,
+  "golden_final_files_total": 37,
+  "dedup_diff_note": "CN2337型材图.dwg 内部有 2 个 CN2337-09，人工去重保留新增区版后由 38 张源图幅归档为 37 份独立文件。",
+  "sources": [
+    {
+      "source_group": "source_1_CN2337",
+      "raw_source_file": "original_dataset/CN2337型材图.dwg",
+      "golden_output_dir": "golden_dataset/拆分结果",
+      "raw_frames_detected": 18,
+      "expected_raw_frames": 18,
+      "golden_final_files": 17,
+      "expected_golden_files": 17,
+      "mappings": [
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2333-01.dwg",
+          "drawing_no_or_name": "CN2333-01",
+          "internal_recognized_code": "CN2333-01",
+          "internal_title": "电气安装板型材",
+          "golden_excel_row": 22,
+          "external_master_row": "301",
+          "external_master_code": "CN2333-01",
+          "sha256": "8e1594376da00317acdcd1407d833be1528b9990644d5ff417b6dc21c3f077b2"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-01.dwg",
+          "drawing_no_or_name": "CN2337-01",
+          "internal_recognized_code": "CN2337-01",
+          "internal_title": "前边框型材",
+          "golden_excel_row": 12,
+          "external_master_row": "302",
+          "external_master_code": "CN2337-01",
+          "sha256": "e2091c4b439025404b533cb52c207b3a3f477fe7b0ec37fc7a2256b4c4af60fa"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-02.dwg",
+          "drawing_no_or_name": "CN2337-02",
+          "internal_recognized_code": "CN2337-02",
+          "internal_title": "封条型材",
+          "golden_excel_row": 13,
+          "external_master_row": "303",
+          "external_master_code": "CN2337-02",
+          "sha256": "135648064db070a452c339c6cc0883f2e1c078bbe1ae7fed3e945d578fcf0096"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-03.dwg",
+          "drawing_no_or_name": "CN2337-03",
+          "internal_recognized_code": "CN2337-03",
+          "internal_title": "底板型材",
+          "golden_excel_row": 14,
+          "external_master_row": "304",
+          "external_master_code": "CN2337-03",
+          "sha256": "c78f9e628e5f8046a98e142ab67fe01f530008901c88afb821682182bb22bf17"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-04.dwg",
+          "drawing_no_or_name": "CN2337-04",
+          "internal_recognized_code": "CN2337-04",
+          "internal_title": "后梁型材",
+          "golden_excel_row": 15,
+          "external_master_row": "305",
+          "external_master_code": "CN2337-04",
+          "sha256": "68bf9eec5d51229f23dc2b33ecdf143c75d4a967f08347ea45ea52a5d6d178c3"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-05.dwg",
+          "drawing_no_or_name": "CN2337-05",
+          "internal_recognized_code": "CN2337-05",
+          "internal_title": "前梁型材",
+          "golden_excel_row": 16,
+          "external_master_row": "306",
+          "external_master_code": "CN2337-05",
+          "sha256": "3afaafd2c4b66d86af4db4a27cb33858ddf26b91df5b300c164d72a0e30572a3"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-06.dwg",
+          "drawing_no_or_name": "CN2337-06",
+          "internal_recognized_code": "CN2337-06",
+          "internal_title": "中梁型材",
+          "golden_excel_row": 17,
+          "external_master_row": "307",
+          "external_master_code": "CN2337-06",
+          "sha256": "1811f5afffd270be19494ab72d466c97369133c388f4ac339a5e00926e321700"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-07.dwg",
+          "drawing_no_or_name": "CN2337-07",
+          "internal_recognized_code": "CN2337-07",
+          "internal_title": "电气安装板型材",
+          "golden_excel_row": 18,
+          "external_master_row": "308",
+          "external_master_code": "CN2337-07",
+          "sha256": "5bd716e3896ce0c0c83e2e99efa0ab5fd5381c1059514a2a98e119ebccb9b9d7"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-08.dwg",
+          "drawing_no_or_name": "CN2337-08",
+          "internal_recognized_code": "CN2337-08",
+          "internal_title": "水管型材",
+          "golden_excel_row": 19,
+          "external_master_row": "309",
+          "external_master_code": "CN2337-08",
+          "sha256": "6e716f6e87ab3dbe941ad63a15e6f25c178b7b5d8fac5c69936ff84b9eac3038"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-09.dwg",
+          "drawing_no_or_name": "CN2337-09",
+          "internal_recognized_code": "CN2337-09",
+          "internal_title": "吊点型材",
+          "golden_excel_row": 8,
+          "external_master_row": "310",
+          "external_master_code": "CN2337-09",
+          "sha256": "5c4eea60f8a0a060aa0e16399a520c06119b6ef3de4fb9bc405685a797a2c2d5"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-10.dwg",
+          "drawing_no_or_name": "CN2337-10",
+          "internal_recognized_code": "CN2337-10",
+          "internal_title": "水嘴型材",
+          "golden_excel_row": 20,
+          "external_master_row": "311",
+          "external_master_code": "CN2337-10",
+          "sha256": "6fd39b74962a0f760fba2edc4ba8ec2f177bfb189c98c2fe74ce315551945c0d"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-11.dwg",
+          "drawing_no_or_name": "CN2337-11",
+          "internal_recognized_code": "CN2337-11",
+          "internal_title": "水嘴底座型材",
+          "golden_excel_row": 21,
+          "external_master_row": "312",
+          "external_master_code": "CN2337-11",
+          "sha256": "a4d0146bd9df944352611f627e9e1a22f4daffc0e3230f29f254e510d2c403d5"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-12.dwg",
+          "drawing_no_or_name": "CN2337-12",
+          "internal_recognized_code": "CN2337-12",
+          "internal_title": "水嘴底座1型材",
+          "golden_excel_row": 6,
+          "external_master_row": "313",
+          "external_master_code": "CN2337-12",
+          "sha256": "91fb906a3db83968e3b776772998a4fc75c33a35431263f04216e252f6d9f5cf"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/CN2337-13.dwg",
+          "drawing_no_or_name": "CN2337-13",
+          "internal_recognized_code": "CN2337-13",
+          "internal_title": "水嘴底座2型材",
+          "golden_excel_row": 7,
+          "external_master_row": "314",
+          "external_master_code": "CN2337-13",
+          "sha256": "a0be7d4cedb7c3c33a3176ce465bfc65caf10724d32f7647f44b897c767cc0c9"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/DJ2332前横梁型材.dwg",
+          "drawing_no_or_name": "DJ2332前横梁型材",
+          "internal_recognized_code": "",
+          "internal_title": "DJ2332前横梁型材",
+          "golden_excel_row": 11,
+          "external_master_row": "298",
+          "external_master_code": "DJ2332-01",
+          "sha256": "220690f64b30fa0fa868e4a5911cec4363603a74d6562fc7146c4105cee38a18"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/DJ2332后侧吊耳右型材.dwg",
+          "drawing_no_or_name": "DJ2332后侧吊耳右型材",
+          "internal_recognized_code": "",
+          "internal_title": "DJ2332后侧吊耳右型材",
+          "golden_excel_row": 9,
+          "external_master_row": "299",
+          "external_master_code": "DJ2332-03",
+          "sha256": "1cb43cacc0158f5b927c28917f827a311054cc134ef6f292544029ac3adf2a09"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/DJ2332后侧吊耳左型材.dwg",
+          "drawing_no_or_name": "DJ2332后侧吊耳左型材",
+          "internal_recognized_code": "",
+          "internal_title": "DJ2332后侧吊耳左型材",
+          "golden_excel_row": 10,
+          "external_master_row": "628",
+          "external_master_code": "DJ2332-02",
+          "sha256": "246df174f78141b602c3f8f5a9baa6b23100e8962bc7f56542df829b3663f6da"
+        }
+      ]
+    },
+    {
+      "source_group": "source_2_DJ2015",
+      "raw_source_file": "original_dataset/DJ2015型材（奇瑞）.dwg",
+      "golden_output_dir": "golden_dataset/拆分结果",
+      "raw_frames_detected": 14,
+      "expected_raw_frames": 14,
+      "golden_final_files": 14,
+      "expected_golden_files": 14,
+      "mappings": [
+        {
+          "golden_file": "golden_dataset/拆分结果/JA-DJ1902A-12.dwg",
+          "drawing_no_or_name": "JA-DJ1902A-12",
+          "internal_recognized_code": "JA-DJ1902A-12",
+          "internal_title": "",
+          "golden_excel_row": 32,
+          "external_master_row": "65",
+          "external_master_code": "JA-DJ1902A-12",
+          "sha256": "fb355ad5d8be261561a49481e9257ffddda3217087facd4031d795833a98f081"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/JA-DJ1902A-13.dwg",
+          "drawing_no_or_name": "JA-DJ1902A-13",
+          "internal_recognized_code": "JA-DJ1902A-13",
+          "internal_title": "",
+          "golden_excel_row": 29,
+          "external_master_row": "66",
+          "external_master_code": "JA-DJ1902A-13",
+          "sha256": "94d4cc1178611373987533ff3ccb655e5901cceb4190aa462a57ae6361e451df"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-01.dwg",
+          "drawing_no_or_name": "XL-DJ2015-01",
+          "internal_recognized_code": "XL-DJ2015-01",
+          "internal_title": "",
+          "golden_excel_row": 36,
+          "external_master_row": "51",
+          "external_master_code": "XL-DJ2015-01",
+          "sha256": "092bbdda5f131cc31ae3a78d75e0083b5626f5b0285fb50d6244e5e3a54ff445"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-02.dwg",
+          "drawing_no_or_name": "XL-DJ2015-02",
+          "internal_recognized_code": "XL-DJ2015-02",
+          "internal_title": "",
+          "golden_excel_row": 34,
+          "external_master_row": "52",
+          "external_master_code": "XL-DJ2015-02",
+          "sha256": "4a7c62a4ec8c50d71b90b5726e607c667b5b41d35ff251dbc897d96d8ab61cb2"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-03.dwg",
+          "drawing_no_or_name": "XL-DJ2015-03",
+          "internal_recognized_code": "XL-DJ2015-03",
+          "internal_title": "",
+          "golden_excel_row": 35,
+          "external_master_row": "53",
+          "external_master_code": "XL-DJ2015-03",
+          "sha256": "8645055abfd5fb520791c1344b60f7116b6609f5ff140fcff8e61ff7500924d1"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-04.dwg",
+          "drawing_no_or_name": "XL-DJ2015-04",
+          "internal_recognized_code": "XL-DJ2015-04",
+          "internal_title": "",
+          "golden_excel_row": 33,
+          "external_master_row": "54",
+          "external_master_code": "XL-DJ2015-04",
+          "sha256": "457f61c7e775e54904c7320b70f501b575e7f7c57aad818a7e19104c98b2907d"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-05.dwg",
+          "drawing_no_or_name": "XL-DJ2015-05",
+          "internal_recognized_code": "XL-DJ2015-05",
+          "internal_title": "",
+          "golden_excel_row": 30,
+          "external_master_row": "55",
+          "external_master_code": "XL-DJ2015-05",
+          "sha256": "dda973531ac86c368605cb475d5e632367a017b1c113a1e9e3220a2397021710"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-06.dwg",
+          "drawing_no_or_name": "XL-DJ2015-06",
+          "internal_recognized_code": "XL-DJ2015-06",
+          "internal_title": "",
+          "golden_excel_row": 31,
+          "external_master_row": "56",
+          "external_master_code": "XL-DJ2015-06",
+          "sha256": "679c3eeb0b4d1211e547eeaf073b9fb57aa7332fd4ac0ffdd234974b3e67c599"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-07.dwg",
+          "drawing_no_or_name": "XL-DJ2015-07",
+          "internal_recognized_code": "XL-DJ2015-07",
+          "internal_title": "",
+          "golden_excel_row": 23,
+          "external_master_row": "57",
+          "external_master_code": "XL-DJ2015-07",
+          "sha256": "680288e488aef38320b30cf172fbd8cff91bace92abcc0915feb55f87e9bf1cc"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-08.dwg",
+          "drawing_no_or_name": "XL-DJ2015-08",
+          "internal_recognized_code": "XL-DJ2015-08",
+          "internal_title": "",
+          "golden_excel_row": 24,
+          "external_master_row": "58",
+          "external_master_code": "XL-DJ2015-08",
+          "sha256": "edd01de709dc68feccca03e3b282d39ad91ab8a7cb0e204033808918141c66f1"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-09.dwg",
+          "drawing_no_or_name": "XL-DJ2015-09",
+          "internal_recognized_code": "XL-DJ2015-09",
+          "internal_title": "",
+          "golden_excel_row": 28,
+          "external_master_row": "59",
+          "external_master_code": "XL-DJ2015-09",
+          "sha256": "27b643a3bf28aa37a310d5d6fc8961bd644731497c8828ce43ad2d382540d336"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-10.dwg",
+          "drawing_no_or_name": "XL-DJ2015-10",
+          "internal_recognized_code": "XL-DJ2015-10",
+          "internal_title": "",
+          "golden_excel_row": 25,
+          "external_master_row": "60",
+          "external_master_code": "XL-DJ2015-10",
+          "sha256": "dd81fad7e2bd66950c2c71444514028102757797bfa398d060ec9d26f252afe7"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-11.dwg",
+          "drawing_no_or_name": "XL-DJ2015-11",
+          "internal_recognized_code": "XL-DJ2015-11",
+          "internal_title": "",
+          "golden_excel_row": 26,
+          "external_master_row": "61",
+          "external_master_code": "XL-DJ2015-11",
+          "sha256": "3f7f6cd6479526c388a2d2b8e2920b89958f649ab5fc54e1ac26b6b60a557179"
+        },
+        {
+          "golden_file": "golden_dataset/拆分结果/XL-DJ2015-12.dwg",
+          "drawing_no_or_name": "XL-DJ2015-12",
+          "internal_recognized_code": "XL-DJ2015-12",
+          "internal_title": "",
+          "golden_excel_row": 27,
+          "external_master_row": "62",
+          "external_master_code": "XL-DJ2015-12",
+          "sha256": "c62502daf3f3e3b8f9f336a58908012f8e737df7845e7d9f3ce0790c0d6ea0a4"
+        }
+      ]
+    },
+    {
+      "source_group": "source_3_DK2406",
+      "raw_source_file": "original_dataset/DK2406其他型材会签图纸.pdf",
+      "golden_output_dir": "golden_dataset/DK2406会签拆分",
+      "raw_frames_detected": 3,
+      "expected_raw_frames": 3,
+      "golden_final_files": 3,
+      "expected_golden_files": 3,
+      "mappings": [
+        {
+          "golden_file": "golden_dataset/DK2406会签拆分/DK2406-01会签.pdf",
+          "drawing_no_or_name": "DK2406-01",
+          "internal_recognized_code": "DK2406-01",
+          "internal_title": "底板型材",
+          "golden_excel_row": 3,
+          "external_master_row": null,
+          "external_master_code": null,
+          "sha256": "48438f2513c9dee06d565ffea067bedfb5a24d23b173629f41c8e9bf1df02df1"
+        },
+        {
+          "golden_file": "golden_dataset/DK2406会签拆分/DK2406-02会签.pdf",
+          "drawing_no_or_name": "DK2406-02",
+          "internal_recognized_code": "DK2406-02",
+          "internal_title": "前面板型材",
+          "golden_excel_row": 4,
+          "external_master_row": null,
+          "external_master_code": null,
+          "sha256": "8bd1b71ccd68d382013d4da3bf19aefb0f4d4ac5ed0cdb0fb5e3737fa9d7df23"
+        },
+        {
+          "golden_file": "golden_dataset/DK2406会签拆分/DK2406-03会签.pdf",
+          "drawing_no_or_name": "DK2406-03",
+          "internal_recognized_code": "DK2406-03",
+          "internal_title": "前模组型材",
+          "golden_excel_row": 5,
+          "external_master_row": null,
+          "external_master_code": null,
+          "sha256": "e6bf9ba3cb2550a72d802ccdf7fef3a3c926b4e2222c44590d7c607b995bec74"
+        }
+      ]
+    },
+    {
+      "source_group": "source_4_Drawing1_DJ2319",
+      "raw_source_file": "original_dataset/Drawing1.dwg",
+      "golden_output_dir": "golden_dataset/DJ2319拆分",
+      "raw_frames_detected": 3,
+      "expected_raw_frames": 3,
+      "golden_final_files": 3,
+      "expected_golden_files": 3,
+      "mappings": [
+        {
+          "golden_file": "golden_dataset/DJ2319拆分/DJ2319-01.dwg",
+          "drawing_no_or_name": "DJ2319-01",
+          "internal_recognized_code": "DJ2319-01",
+          "internal_title": "前边框型材",
+          "golden_excel_row": null,
+          "external_master_row": "263",
+          "external_master_code": "DJ2319-01",
+          "sha256": "44b1a72dab3649233d60f4a566f9dad908da3afe136c6ed56fbe0f7381eb0e0d"
+        },
+        {
+          "golden_file": "golden_dataset/DJ2319拆分/XL-DJ2319-02.dwg",
+          "drawing_no_or_name": "XL-DJ2319-02",
+          "internal_recognized_code": "XL-DJ2319-02",
+          "internal_title": "左边框型材",
+          "golden_excel_row": null,
+          "external_master_row": "264",
+          "external_master_code": "XL-DJ2319-02",
+          "sha256": "7dc7bb7311489d33b4bb2c0b78f2a9f71e56136a775d954518de6d53de7b233b"
+        },
+        {
+          "golden_file": "golden_dataset/DJ2319拆分/XL-DJ2319-03.dwg",
+          "drawing_no_or_name": "XL-DJ2319-03",
+          "internal_recognized_code": "XL-DJ2319-03",
+          "internal_title": "右边框型材",
+          "golden_excel_row": null,
+          "external_master_row": "265",
+          "external_master_code": "DJ2319-03",
+          "sha256": "a664a4dc1df394e06b908c3db0b8ef066d5e33fcf898b1b9b5264d51144eb433"
+        }
+      ]
+    }
+  ]
+}

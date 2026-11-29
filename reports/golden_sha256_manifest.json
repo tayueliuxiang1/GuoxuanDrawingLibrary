@@ -1,0 +1,486 @@
+{
+  "policy": "IMMUTABLE_READONLY_BASELINE",
+  "total_files": 53,
+  "original_dataset": {
+    "original_dataset/CN2337型材图.dwg": {
+      "filename": "CN2337型材图.dwg",
+      "format": "DWG",
+      "size_bytes": 467275,
+      "sha256": "6874271285cfbd6c67ad2061374ba765fea21dfcb66f5cba974d64532c608404",
+      "source_group": "source_1_CN2337",
+      "asset_role": "raw_source_drawing",
+      "is_readable": true
+    },
+    "original_dataset/DJ2015型材（奇瑞）.dwg": {
+      "filename": "DJ2015型材（奇瑞）.dwg",
+      "format": "DWG",
+      "size_bytes": 207425,
+      "sha256": "e84a5edfb51f61d7d6102eae5424c2c086c00649caf993ce5b43784858d67823",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "raw_source_drawing",
+      "is_readable": true
+    },
+    "original_dataset/DK2406其他型材会签图纸.pdf": {
+      "filename": "DK2406其他型材会签图纸.pdf",
+      "format": "PDF",
+      "size_bytes": 1217787,
+      "sha256": "edb3ad2a6013ba987e7c51646cfb08f4dd4a5c939f67b958bbfa764b15cec3b8",
+      "source_group": "source_3_DK2406",
+      "asset_role": "raw_source_drawing",
+      "is_readable": true
+    },
+    "original_dataset/Drawing1.dwg": {
+      "filename": "Drawing1.dwg",
+      "format": "DWG",
+      "size_bytes": 193655,
+      "sha256": "3dd7fca0e3ee8bfd493c53673f9b52762a05812c891d1aee0df6ffe097764e62",
+      "source_group": "source_4_Drawing1_DJ2319",
+      "asset_role": "raw_source_drawing",
+      "is_readable": true
+    },
+    "original_dataset/README.md": {
+      "filename": "README.md",
+      "format": "MD",
+      "size_bytes": 513,
+      "sha256": "73c1039fe4389067620bb67c85d908d586c9ca4817e1d03b9664442a16785a2d",
+      "source_group": "workspace_meta",
+      "asset_role": "workspace_meta",
+      "is_readable": true
+    },
+    "original_dataset/象铝挤压型材库.xlsx": {
+      "filename": "象铝挤压型材库.xlsx",
+      "format": "XLSX",
+      "size_bytes": 50330,
+      "sha256": "0c3f4922e1ec9b4bff6bde216e5409c3ab56c0ecc9515af5fddac00d5b78a4e5",
+      "source_group": "catalog_excel",
+      "asset_role": "raw_excel_catalog",
+      "is_readable": true
+    }
+  },
+  "golden_dataset": {
+    "golden_dataset/benchmark_contract.json": {
+      "filename": "benchmark_contract.json",
+      "format": "JSON",
+      "size_bytes": 625,
+      "sha256": "2de45e92e072d3bba259a5cd399e1c28b3a6189502cb4e7ce32f30a8a5844eeb",
+      "source_group": "workspace_meta",
+      "asset_role": "benchmark_governance",
+      "is_readable": true
+    },
+    "golden_dataset/DJ2319拆分/DJ2319-01.dwg": {
+      "filename": "DJ2319-01.dwg",
+      "format": "DWG",
+      "size_bytes": 127489,
+      "sha256": "44b1a72dab3649233d60f4a566f9dad908da3afe136c6ed56fbe0f7381eb0e0d",
+      "source_group": "source_4_Drawing1_DJ2319",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/DJ2319拆分/XL-DJ2319-02.dwg": {
+      "filename": "XL-DJ2319-02.dwg",
+      "format": "DWG",
+      "size_bytes": 130845,
+      "sha256": "7dc7bb7311489d33b4bb2c0b78f2a9f71e56136a775d954518de6d53de7b233b",
+      "source_group": "source_4_Drawing1_DJ2319",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/DJ2319拆分/XL-DJ2319-03.dwg": {
+      "filename": "XL-DJ2319-03.dwg",
+      "format": "DWG",
+      "size_bytes": 127519,
+      "sha256": "a664a4dc1df394e06b908c3db0b8ef066d5e33fcf898b1b9b5264d51144eb433",
+      "source_group": "source_4_Drawing1_DJ2319",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/DJ2319拆分/拆分清单.csv": {
+      "filename": "拆分清单.csv",
+      "format": "CSV",
+      "size_bytes": 567,
+      "sha256": "9ab377508fb779ccfab107a10ab5be5e8a067c14829b5a6a46c301af4048d055",
+      "source_group": "source_4_Drawing1_DJ2319",
+      "asset_role": "golden_split_metadata",
+      "is_readable": true
+    },
+    "golden_dataset/DK2406会签拆分/DK2406-01会签.pdf": {
+      "filename": "DK2406-01会签.pdf",
+      "format": "PDF",
+      "size_bytes": 434734,
+      "sha256": "48438f2513c9dee06d565ffea067bedfb5a24d23b173629f41c8e9bf1df02df1",
+      "source_group": "source_3_DK2406",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/DK2406会签拆分/DK2406-02会签.pdf": {
+      "filename": "DK2406-02会签.pdf",
+      "format": "PDF",
+      "size_bytes": 409543,
+      "sha256": "8bd1b71ccd68d382013d4da3bf19aefb0f4d4ac5ed0cdb0fb5e3737fa9d7df23",
+      "source_group": "source_3_DK2406",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/DK2406会签拆分/DK2406-03会签.pdf": {
+      "filename": "DK2406-03会签.pdf",
+      "format": "PDF",
+      "size_bytes": 373893,
+      "sha256": "e6bf9ba3cb2550a72d802ccdf7fef3a3c926b4e2222c44590d7c607b995bec74",
+      "source_group": "source_3_DK2406",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/DK2406会签拆分/拆分清单.csv": {
+      "filename": "拆分清单.csv",
+      "format": "CSV",
+      "size_bytes": 642,
+      "sha256": "7c62e6ea0da4908a346f66b580d86b70e856288b7746b8a27b8a97cbc74b9bd9",
+      "source_group": "source_3_DK2406",
+      "asset_role": "golden_split_metadata",
+      "is_readable": true
+    },
+    "golden_dataset/README.md": {
+      "filename": "README.md",
+      "format": "MD",
+      "size_bytes": 608,
+      "sha256": "b59416a02a926fc2b11ad1414132ebcf93e78bd877f5fd80c6ec063056a1e191",
+      "source_group": "workspace_meta",
+      "asset_role": "benchmark_governance",
+      "is_readable": true
+    },
+    "golden_dataset/库目录对账报告.csv": {
+      "filename": "库目录对账报告.csv",
+      "format": "CSV",
+      "size_bytes": 273,
+      "sha256": "9ea231a769f7519ffb28a8c2ebd40482d06abe01036e20696660aa20a6add281",
+      "source_group": "cross_source_report",
+      "asset_role": "golden_auxiliary_report",
+      "is_readable": true
+    },
+    "golden_dataset/拆分文件对照报告.csv": {
+      "filename": "拆分文件对照报告.csv",
+      "format": "CSV",
+      "size_bytes": 4555,
+      "sha256": "6af676c1c023dbf0ea91377f9e385a791145ee49b72127ad736286e0a556ef2a",
+      "source_group": "cross_source_report",
+      "asset_role": "golden_auxiliary_report",
+      "is_readable": true
+    },
+    "golden_dataset/拆分清单.json": {
+      "filename": "拆分清单.json",
+      "format": "JSON",
+      "size_bytes": 12994,
+      "sha256": "f949e570a1d7d4702f84d7da2a08f1290314c4a0f7738ed96b0751f7d5197415",
+      "source_group": "cross_source_report",
+      "asset_role": "golden_auxiliary_report",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2333-01.dwg": {
+      "filename": "CN2333-01.dwg",
+      "format": "DWG",
+      "size_bytes": 215514,
+      "sha256": "8e1594376da00317acdcd1407d833be1528b9990644d5ff417b6dc21c3f077b2",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-01.dwg": {
+      "filename": "CN2337-01.dwg",
+      "format": "DWG",
+      "size_bytes": 214904,
+      "sha256": "e2091c4b439025404b533cb52c207b3a3f477fe7b0ec37fc7a2256b4c4af60fa",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-02.dwg": {
+      "filename": "CN2337-02.dwg",
+      "format": "DWG",
+      "size_bytes": 214996,
+      "sha256": "135648064db070a452c339c6cc0883f2e1c078bbe1ae7fed3e945d578fcf0096",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-03.dwg": {
+      "filename": "CN2337-03.dwg",
+      "format": "DWG",
+      "size_bytes": 227138,
+      "sha256": "c78f9e628e5f8046a98e142ab67fe01f530008901c88afb821682182bb22bf17",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-04.dwg": {
+      "filename": "CN2337-04.dwg",
+      "format": "DWG",
+      "size_bytes": 217564,
+      "sha256": "68bf9eec5d51229f23dc2b33ecdf143c75d4a967f08347ea45ea52a5d6d178c3",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-05.dwg": {
+      "filename": "CN2337-05.dwg",
+      "format": "DWG",
+      "size_bytes": 215323,
+      "sha256": "3afaafd2c4b66d86af4db4a27cb33858ddf26b91df5b300c164d72a0e30572a3",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-06.dwg": {
+      "filename": "CN2337-06.dwg",
+      "format": "DWG",
+      "size_bytes": 216155,
+      "sha256": "1811f5afffd270be19494ab72d466c97369133c388f4ac339a5e00926e321700",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-07.dwg": {
+      "filename": "CN2337-07.dwg",
+      "format": "DWG",
+      "size_bytes": 215031,
+      "sha256": "5bd716e3896ce0c0c83e2e99efa0ab5fd5381c1059514a2a98e119ebccb9b9d7",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-08.dwg": {
+      "filename": "CN2337-08.dwg",
+      "format": "DWG",
+      "size_bytes": 215287,
+      "sha256": "6e716f6e87ab3dbe941ad63a15e6f25c178b7b5d8fac5c69936ff84b9eac3038",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-09.dwg": {
+      "filename": "CN2337-09.dwg",
+      "format": "DWG",
+      "size_bytes": 214775,
+      "sha256": "5c4eea60f8a0a060aa0e16399a520c06119b6ef3de4fb9bc405685a797a2c2d5",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-10.dwg": {
+      "filename": "CN2337-10.dwg",
+      "format": "DWG",
+      "size_bytes": 215323,
+      "sha256": "6fd39b74962a0f760fba2edc4ba8ec2f177bfb189c98c2fe74ce315551945c0d",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-11.dwg": {
+      "filename": "CN2337-11.dwg",
+      "format": "DWG",
+      "size_bytes": 215132,
+      "sha256": "a4d0146bd9df944352611f627e9e1a22f4daffc0e3230f29f254e510d2c403d5",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-12.dwg": {
+      "filename": "CN2337-12.dwg",
+      "format": "DWG",
+      "size_bytes": 214683,
+      "sha256": "91fb906a3db83968e3b776772998a4fc75c33a35431263f04216e252f6d9f5cf",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/CN2337-13.dwg": {
+      "filename": "CN2337-13.dwg",
+      "format": "DWG",
+      "size_bytes": 215100,
+      "sha256": "a0be7d4cedb7c3c33a3176ce465bfc65caf10724d32f7647f44b897c767cc0c9",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/DJ2332前横梁型材.dwg": {
+      "filename": "DJ2332前横梁型材.dwg",
+      "format": "DWG",
+      "size_bytes": 217598,
+      "sha256": "220690f64b30fa0fa868e4a5911cec4363603a74d6562fc7146c4105cee38a18",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/DJ2332后侧吊耳右型材.dwg": {
+      "filename": "DJ2332后侧吊耳右型材.dwg",
+      "format": "DWG",
+      "size_bytes": 224610,
+      "sha256": "1cb43cacc0158f5b927c28917f827a311054cc134ef6f292544029ac3adf2a09",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/DJ2332后侧吊耳左型材.dwg": {
+      "filename": "DJ2332后侧吊耳左型材.dwg",
+      "format": "DWG",
+      "size_bytes": 224995,
+      "sha256": "246df174f78141b602c3f8f5a9baa6b23100e8962bc7f56542df829b3663f6da",
+      "source_group": "source_1_CN2337",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/JA-DJ1902A-12.dwg": {
+      "filename": "JA-DJ1902A-12.dwg",
+      "format": "DWG",
+      "size_bytes": 91243,
+      "sha256": "fb355ad5d8be261561a49481e9257ffddda3217087facd4031d795833a98f081",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/JA-DJ1902A-13.dwg": {
+      "filename": "JA-DJ1902A-13.dwg",
+      "format": "DWG",
+      "size_bytes": 91366,
+      "sha256": "94d4cc1178611373987533ff3ccb655e5901cceb4190aa462a57ae6361e451df",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-01.dwg": {
+      "filename": "XL-DJ2015-01.dwg",
+      "format": "DWG",
+      "size_bytes": 94379,
+      "sha256": "092bbdda5f131cc31ae3a78d75e0083b5626f5b0285fb50d6244e5e3a54ff445",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-02.dwg": {
+      "filename": "XL-DJ2015-02.dwg",
+      "format": "DWG",
+      "size_bytes": 100339,
+      "sha256": "4a7c62a4ec8c50d71b90b5726e607c667b5b41d35ff251dbc897d96d8ab61cb2",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-03.dwg": {
+      "filename": "XL-DJ2015-03.dwg",
+      "format": "DWG",
+      "size_bytes": 97513,
+      "sha256": "8645055abfd5fb520791c1344b60f7116b6609f5ff140fcff8e61ff7500924d1",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-04.dwg": {
+      "filename": "XL-DJ2015-04.dwg",
+      "format": "DWG",
+      "size_bytes": 96876,
+      "sha256": "457f61c7e775e54904c7320b70f501b575e7f7c57aad818a7e19104c98b2907d",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-05.dwg": {
+      "filename": "XL-DJ2015-05.dwg",
+      "format": "DWG",
+      "size_bytes": 98615,
+      "sha256": "dda973531ac86c368605cb475d5e632367a017b1c113a1e9e3220a2397021710",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-06.dwg": {
+      "filename": "XL-DJ2015-06.dwg",
+      "format": "DWG",
+      "size_bytes": 94961,
+      "sha256": "679c3eeb0b4d1211e547eeaf073b9fb57aa7332fd4ac0ffdd234974b3e67c599",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-07.dwg": {
+      "filename": "XL-DJ2015-07.dwg",
+      "format": "DWG",
+      "size_bytes": 93097,
+      "sha256": "680288e488aef38320b30cf172fbd8cff91bace92abcc0915feb55f87e9bf1cc",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-08.dwg": {
+      "filename": "XL-DJ2015-08.dwg",
+      "format": "DWG",
+      "size_bytes": 90700,
+      "sha256": "edd01de709dc68feccca03e3b282d39ad91ab8a7cb0e204033808918141c66f1",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-09.dwg": {
+      "filename": "XL-DJ2015-09.dwg",
+      "format": "DWG",
+      "size_bytes": 91177,
+      "sha256": "27b643a3bf28aa37a310d5d6fc8961bd644731497c8828ce43ad2d382540d336",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-10.dwg": {
+      "filename": "XL-DJ2015-10.dwg",
+      "format": "DWG",
+      "size_bytes": 92334,
+      "sha256": "dd81fad7e2bd66950c2c71444514028102757797bfa398d060ec9d26f252afe7",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-11.dwg": {
+      "filename": "XL-DJ2015-11.dwg",
+      "format": "DWG",
+      "size_bytes": 91560,
+      "sha256": "3f7f6cd6479526c388a2d2b8e2920b89958f649ab5fc54e1ac26b6b60a557179",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/XL-DJ2015-12.dwg": {
+      "filename": "XL-DJ2015-12.dwg",
+      "format": "DWG",
+      "size_bytes": 93637,
+      "sha256": "c62502daf3f3e3b8f9f336a58908012f8e737df7845e7d9f3ce0790c0d6ea0a4",
+      "source_group": "source_2_DJ2015",
+      "asset_role": "golden_final_drawing",
+      "is_readable": true
+    },
+    "golden_dataset/拆分结果/拆分清单.csv": {
+      "filename": "拆分清单.csv",
+      "format": "CSV",
+      "size_bytes": 4938,
+      "sha256": "53b0a8f74741feb2d6479b9aa55c9e60191bc222d9bd75608fe2a4425d31baef",
+      "source_group": "cross_source_report",
+      "asset_role": "golden_split_metadata",
+      "is_readable": true
+    },
+    "golden_dataset/象铝挤压型材库_已填充.xlsx": {
+      "filename": "象铝挤压型材库_已填充.xlsx",
+      "format": "XLSX",
+      "size_bytes": 108803,
+      "sha256": "3ff34e7d789dac1ff16e3dc6d3711284a15dabf2c2b30968818443a568f60479",
+      "source_group": "catalog_excel",
+      "asset_role": "golden_final_excel",
+      "is_readable": true
+    },
+    "golden_dataset/象铝挤压型材库_待补清单.csv": {
+      "filename": "象铝挤压型材库_待补清单.csv",
+      "format": "CSV",
+      "size_bytes": 4461,
+      "sha256": "3c68bd14ba2b30027fae71021bc63ce1bcf16a431234892bd6de1b5c59d4c544",
+      "source_group": "cross_source_report",
+      "asset_role": "golden_auxiliary_report",
+      "is_readable": true
+    }
+  },
+  "exact_sha256_duplicates": []
+}

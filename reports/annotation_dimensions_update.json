@@ -1,0 +1,35 @@
+{
+  "rules": [
+    "总宽=可核实单位的型材主体水平尺寸标注最大值",
+    "总高=可核实单位的型材主体垂直尺寸标注最大值",
+    "不采用型材外包框尺寸补算缺项；忽略普通文字数字、图框及标题栏尺寸",
+    "备注不自动写入名称、审核说明或识别提示；已有和手填备注保留"
+  ],
+  "cache": "新规则带独立标记，旧轮廓宽高缓存不直接复用；没有批量重算已有数据。",
+  "tests": {
+    "annotation_dimensions_verify.xml": {
+      "tests": 42,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "annotation_dimensions_unit_verify.xml": {
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "notes_preservation_verify.xml": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "source_sha256": {
+    "modules/profile_dimensions.py": "a53ed351e0d2f4fcf1218404ccad31190b8ab072f40caee22680b530b81e2102",
+    "modules/ledger_admission.py": "4d6bf282c162de6e4d88728a666762e5c08893d704fc2c0443c7bd6e603037bb",
+    "core/ledger_editor.py": "efe8f2e5744bdef6623d3728451f3fecca3b03e4499488b959e729a86db6b343"
+  },
+  "limits": "真实图纸、原总账与业务库未改动；没有运行全套测试或AutoCAD批处理。测试组存在重复覆盖，不累计为独立用例数。"
+}

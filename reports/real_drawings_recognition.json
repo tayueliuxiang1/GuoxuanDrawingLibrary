@@ -1,0 +1,2107 @@
+{
+  "source_pipeline_run": {
+    "task_id": "task_7f1a56749c93",
+    "sandbox_run_dir": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93",
+    "raw_source_files_count": 4,
+    "split_units_count": 38,
+    "filtered_blank_or_non_drawing_count": 6,
+    "summary": {
+      "total_split_units": 38,
+      "expected_raw_frames": 38,
+      "expected_with_internal_no": 35,
+      "expected_blank_code_units": 3,
+      "auto_confirmed_exact_matches": 27,
+      "top_candidate_exact_matches": 35,
+      "conflict_count": 0,
+      "missing_no_count": 3,
+      "duplicate_no_units_count": 2,
+      "misidentified_count": 0,
+      "missed_unique_expected_codes": 0,
+      "missed_codes_list": []
+    },
+    "units": [
+      {
+        "unit_id": "u_9a902b1ac1",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame1[1754,-231,2249,119]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-03",
+        "top_candidate_no": "CN2337-03",
+        "drawing_title": "底板型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-03.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_069515fe7f",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame2[3011,-46,3209,94]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2333-01",
+        "top_candidate_no": "CN2333-01",
+        "drawing_title": "电气安装板型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2333-01.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_02ac2197c7",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame3[4583,-428,5177,-8]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "",
+        "drawing_title": "DJ2332后侧吊耳左型材",
+        "material": "AL6061-T6",
+        "confidence": 0.0,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "missing_no"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": false,
+        "intentional_empty_code_by_title": true,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_02ac2197c7_UNCONFIRMED.dwg",
+        "candidates_count": 0
+      },
+      {
+        "unit_id": "u_d4e7dd7e6e",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame4[5525,-458,6119,-38]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "",
+        "drawing_title": "DJ2332后侧吊耳右型材",
+        "material": "AL6061-T6",
+        "confidence": 0.0,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "missing_no"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": false,
+        "intentional_empty_code_by_title": true,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_d4e7dd7e6e_UNCONFIRMED.dwg",
+        "candidates_count": 0
+      },
+      {
+        "unit_id": "u_51bfd51c70",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame5[1132,-231,1396,-45]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-01",
+        "top_candidate_no": "CN2337-01",
+        "drawing_title": "前边框型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-01.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_faa9f10888",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame6[1429,-231,1693,-45]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-02",
+        "top_candidate_no": "CN2337-02",
+        "drawing_title": "封条型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-02.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_09087ede34",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame7[2294,-231,2558,-45]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-04",
+        "top_candidate_no": "CN2337-04",
+        "drawing_title": "后梁型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-04.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_90464e6a33",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame8[4263,-300,4560,-90]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "",
+        "drawing_title": "DJ2332前横梁型材",
+        "material": "AL6061-T6",
+        "confidence": 0.0,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "missing_no"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": false,
+        "intentional_empty_code_by_title": true,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_90464e6a33_UNCONFIRMED.dwg",
+        "candidates_count": 0
+      },
+      {
+        "unit_id": "u_1555c2790b",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame9[2582,-231,2780,-91]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-05",
+        "top_candidate_no": "CN2337-05",
+        "drawing_title": "前梁型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-05.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_e54ba22354",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame10[2799,-231,2997,-91]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-06",
+        "top_candidate_no": "CN2337-06",
+        "drawing_title": "中梁型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-06.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_ba1b7a5846",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame11[3016,-231,3214,-91]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-07",
+        "top_candidate_no": "CN2337-07",
+        "drawing_title": "电气安装板型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-07.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_fd6bec4082",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame12[3232,-231,3331,-161]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-08",
+        "top_candidate_no": "CN2337-08",
+        "drawing_title": "水管型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-08.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_397359fb7d",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame13[3345,-231,3444,-161]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "CN2337-09",
+        "drawing_title": "吊点型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "duplicate_no"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_397359fb7d_CN2337-09.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_b7a44da466",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame14[3460,-231,3559,-161]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-10",
+        "top_candidate_no": "CN2337-10",
+        "drawing_title": "水嘴型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-10.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_451e2c3ac0",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame15[3565,-231,3664,-161]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-11",
+        "top_candidate_no": "CN2337-11",
+        "drawing_title": "水嘴底座型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-11.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_c193cf95be",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame16[3032,-490,3230,-350]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-12",
+        "top_candidate_no": "CN2337-12",
+        "drawing_title": "水嘴底座1型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-12.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_43ac1970fc",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame17[3270,-490,3468,-350]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "CN2337-13",
+        "top_candidate_no": "CN2337-13",
+        "drawing_title": "水嘴底座2型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\CN2337-13.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_ee6da88aa6",
+        "original_filename": "CN2337型材图.dwg",
+        "split_location": "ModelSpace#Frame18[3537,-460,3636,-390]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "CN2337-09",
+        "drawing_title": "吊点型材",
+        "material": "AL6005-T6",
+        "confidence": 0.82,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "duplicate_no"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_ee6da88aa6_CN2337-09.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_b30f81379e",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame1[8774,2002,9019,2349]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-02",
+        "top_candidate_no": "XL-DJ2015-02",
+        "drawing_title": "",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-02.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_1689866e06",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame2[9043,2002,9287,2349]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-03",
+        "top_candidate_no": "XL-DJ2015-03",
+        "drawing_title": "",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-03.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_b8ea38e92d",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame3[8537,2044,8749,2346]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-01",
+        "top_candidate_no": "XL-DJ2015-01",
+        "drawing_title": "",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-01.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_21f7cf9370",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame4[9311,1996,9779,2327]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-04",
+        "top_candidate_no": "XL-DJ2015-04",
+        "drawing_title": "",
+        "material": "6063-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-04.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_ef7ac5443d",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame5[9814,1995,10282,2325]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-05",
+        "top_candidate_no": "XL-DJ2015-05",
+        "drawing_title": "",
+        "material": "6063-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-05.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_7b9cc9286a",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame6[10308,1995,10775,2325]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-06",
+        "top_candidate_no": "XL-DJ2015-06",
+        "drawing_title": "",
+        "material": "6063-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-06.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_e99d949224",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame7[12002,1995,12215,2297]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "JA-DJ1902A-12",
+        "top_candidate_no": "JA-DJ1902A-12",
+        "drawing_title": "",
+        "material": "6063-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\JA-DJ1902A-12.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_5778fd675e",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame8[12252,1994,12464,2296]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "JA-DJ1902A-13",
+        "top_candidate_no": "JA-DJ1902A-13",
+        "drawing_title": "",
+        "material": "6063-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\JA-DJ1902A-13.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_3c16d70efe",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame9[10801,1993,11014,2295]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-07",
+        "top_candidate_no": "XL-DJ2015-07",
+        "drawing_title": "",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-07.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_1e37dc278c",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame10[11042,1993,11254,2295]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-08",
+        "top_candidate_no": "XL-DJ2015-08",
+        "drawing_title": "",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-08.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_8e8f21b293",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame11[11270,1993,11483,2295]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-10",
+        "top_candidate_no": "XL-DJ2015-10",
+        "drawing_title": "",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-10.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_3020897728",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame12[11504,1993,11717,2295]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-11",
+        "top_candidate_no": "XL-DJ2015-11",
+        "drawing_title": "",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-11.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_a1e1f5ec08",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame13[11745,1993,11957,2295]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-12",
+        "top_candidate_no": "XL-DJ2015-12",
+        "drawing_title": "",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-12.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_16d895f238",
+        "original_filename": "DJ2015型材（奇瑞）.dwg",
+        "split_location": "ModelSpace#Frame14[12504,1993,12717,2295]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "XL-DJ2015-09",
+        "top_candidate_no": "XL-DJ2015-09",
+        "drawing_title": "",
+        "material": "6063-T5",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "anomaly_flags": [],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\confirmed\\XL-DJ2015-09.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_94c399cbe1",
+        "original_filename": "DK2406其他型材会签图纸.pdf",
+        "split_location": "PDF:P1",
+        "file_format": "pdf",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "DK2406-01",
+        "drawing_title": "底板型材",
+        "material": "AL6061-T6",
+        "confidence": 0.58,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "low_confidence"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_94c399cbe1_DK2406-01.pdf",
+        "candidates_count": 2
+      },
+      {
+        "unit_id": "u_bc0452aa40",
+        "original_filename": "DK2406其他型材会签图纸.pdf",
+        "split_location": "PDF:P2",
+        "file_format": "pdf",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "DK2406-03",
+        "drawing_title": "前模组型材",
+        "material": "AL6061-T6",
+        "confidence": 0.58,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "low_confidence"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_bc0452aa40_DK2406-03.pdf",
+        "candidates_count": 2
+      },
+      {
+        "unit_id": "u_b30043a05b",
+        "original_filename": "DK2406其他型材会签图纸.pdf",
+        "split_location": "PDF:P3",
+        "file_format": "pdf",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "DK2406-02",
+        "drawing_title": "前面板型材",
+        "material": "AL6061-T6",
+        "confidence": 0.58,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "low_confidence"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_b30043a05b_DK2406-02.pdf",
+        "candidates_count": 2
+      },
+      {
+        "unit_id": "u_735c00a16f",
+        "original_filename": "Drawing1.dwg",
+        "split_location": "ModelSpace#FramelessCluster1[2035,1727,2596,2067]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "XL-DJ2319-02",
+        "drawing_title": "左边框型材",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "frameless"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_735c00a16f_XL-DJ2319-02.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_c2c3d333cb",
+        "original_filename": "Drawing1.dwg",
+        "split_location": "ModelSpace#FramelessCluster2[2742,1753,3024,1961]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "XL-DJ2319-03",
+        "drawing_title": "右边框型材",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "frameless"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_c2c3d333cb_XL-DJ2319-03.dwg",
+        "candidates_count": 1
+      },
+      {
+        "unit_id": "u_44f2b028c2",
+        "original_filename": "Drawing1.dwg",
+        "split_location": "ModelSpace#FramelessCluster3[1678,1729,1961,1937]",
+        "file_format": "dwg",
+        "confirmed_drawing_no": "",
+        "top_candidate_no": "DJ2319-01",
+        "drawing_title": "前边框型材",
+        "material": "6061-T6",
+        "confidence": 0.82,
+        "review_status": "pending_review",
+        "anomaly_flags": [
+          "frameless"
+        ],
+        "integrity_ok": true,
+        "matched_golden_code": true,
+        "intentional_empty_code_by_title": false,
+        "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_44f2b028c2_DJ2319-01.dwg",
+        "candidates_count": 1
+      }
+    ]
+  },
+  "golden_37_readonly_inspection": {
+    "total_files": 37,
+    "files_with_internal_no": 34,
+    "files_intentionally_empty_no": 3,
+    "summary": {
+      "auto_confirmed_exact_matches": 28,
+      "top_candidate_exact_matches": 34,
+      "conflict_count": 0,
+      "unrecognizable_missing_no_count": 3,
+      "misidentified_count": 0,
+      "missed_count": 0
+    },
+    "files": [
+      {
+        "relative_path": "golden_dataset/DJ2319拆分/DJ2319-01.dwg",
+        "filename": "DJ2319-01.dwg",
+        "format": "DWG",
+        "source_group": "source_4_Drawing1_DJ2319",
+        "entity_count": 250,
+        "internal_text_items": 51,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "DJ2319-01",
+        "confidence": 0.64,
+        "review_status": "pending_review",
+        "recognition_status": "frameless_matched",
+        "conflict": false,
+        "anomaly_flags": [
+          "frameless",
+          "low_confidence"
+        ],
+        "extracted_title": "前边框型材",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "DJ2319-01",
+            "normalized_value": "DJ2319-01",
+            "source_type": "cad_text",
+            "confidence": 0.64,
+            "evidence_text": "图面正则提取: DJ2319-01",
+            "bbox": [
+              1892.3566232570047,
+              1776.3331701934123,
+              1952.3566232570051,
+              1784.0030201251996
+            ]
+          }
+        ],
+        "golden_expected_code": "DJ2319-01",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/DJ2319拆分/XL-DJ2319-02.dwg",
+        "filename": "XL-DJ2319-02.dwg",
+        "format": "DWG",
+        "source_group": "source_4_Drawing1_DJ2319",
+        "entity_count": 312,
+        "internal_text_items": 28,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "XL-DJ2319-02",
+        "confidence": 0.64,
+        "review_status": "pending_review",
+        "recognition_status": "frameless_matched",
+        "conflict": false,
+        "anomaly_flags": [
+          "frameless",
+          "low_confidence"
+        ],
+        "extracted_title": "左边框型材",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2319-02",
+            "normalized_value": "XL-DJ2319-02",
+            "source_type": "cad_text",
+            "confidence": 0.64,
+            "evidence_text": "图面正则提取: XL-DJ2319-02",
+            "bbox": [
+              2471.2328285320714,
+              1820.3899120031008,
+              2591.2328285320723,
+              1835.7296118666752
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2319-02",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/DJ2319拆分/XL-DJ2319-03.dwg",
+        "filename": "XL-DJ2319-03.dwg",
+        "format": "DWG",
+        "source_group": "source_4_Drawing1_DJ2319",
+        "entity_count": 260,
+        "internal_text_items": 28,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "XL-DJ2319-03",
+        "confidence": 0.64,
+        "review_status": "pending_review",
+        "recognition_status": "frameless_matched",
+        "conflict": false,
+        "anomaly_flags": [
+          "frameless",
+          "low_confidence"
+        ],
+        "extracted_title": "右边框型材",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2319-03",
+            "normalized_value": "XL-DJ2319-03",
+            "source_type": "cad_text",
+            "confidence": 0.64,
+            "evidence_text": "图面正则提取: XL-DJ2319-03",
+            "bbox": [
+              2960.6701646852307,
+              1800.9315629669613,
+              3020.6701646852316,
+              1808.6014128987485
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2319-03",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/DK2406会签拆分/DK2406-01会签.pdf",
+        "filename": "DK2406-01会签.pdf",
+        "format": "PDF",
+        "source_group": "source_3_DK2406",
+        "entity_count": 1,
+        "internal_text_items": 121,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "DK2406-01",
+        "confidence": 0.58,
+        "review_status": "pending_review",
+        "recognition_status": "candidate_pending_review",
+        "conflict": false,
+        "anomaly_flags": [
+          "low_confidence"
+        ],
+        "extracted_title": "底板型材",
+        "extracted_material": "AL6061-T6",
+        "suppressed_project_prefixes": [
+          "DK2406"
+        ],
+        "candidates": [
+          {
+            "raw_value": "DK2406-01",
+            "normalized_value": "DK2406-01",
+            "source_type": "ocr",
+            "confidence": 0.58,
+            "evidence_text": "图面正则提取: DK2406-01",
+            "bbox": [
+              339.2386169433594,
+              1673.177978515625,
+              392.07952880859375,
+              1939.4859619140625
+            ]
+          },
+          {
+            "raw_value": "DK2406",
+            "normalized_value": "DK2406",
+            "source_type": "ocr",
+            "confidence": 0.38,
+            "evidence_text": "图面正则提取: DK2406 [项目前缀降权]",
+            "bbox": [
+              377.2840576171875,
+              1311.381103515625,
+              428.0113525390625,
+              1479.0172119140625
+            ]
+          }
+        ],
+        "golden_expected_code": "DK2406-01",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/DK2406会签拆分/DK2406-02会签.pdf",
+        "filename": "DK2406-02会签.pdf",
+        "format": "PDF",
+        "source_group": "source_3_DK2406",
+        "entity_count": 1,
+        "internal_text_items": 100,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "DK2406-02",
+        "confidence": 0.58,
+        "review_status": "pending_review",
+        "recognition_status": "candidate_pending_review",
+        "conflict": false,
+        "anomaly_flags": [
+          "low_confidence"
+        ],
+        "extracted_title": "前面板型材",
+        "extracted_material": "AL6061-T6",
+        "suppressed_project_prefixes": [
+          "DK2406"
+        ],
+        "candidates": [
+          {
+            "raw_value": "DK2406-02",
+            "normalized_value": "DK2406-02",
+            "source_type": "ocr",
+            "confidence": 0.58,
+            "evidence_text": "图面正则提取: DK2406-02",
+            "bbox": [
+              337.1249694824219,
+              1668.93408203125,
+              391.022705078125,
+              1938.4249267578125
+            ]
+          },
+          {
+            "raw_value": "DK2406",
+            "normalized_value": "DK2406",
+            "source_type": "ocr",
+            "confidence": 0.38,
+            "evidence_text": "图面正则提取: DK2406 [项目前缀降权]",
+            "bbox": [
+              377.2840576171875,
+              1298.6492919921875,
+              433.2954406738281,
+              1488.5660400390625
+            ]
+          }
+        ],
+        "golden_expected_code": "DK2406-02",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/DK2406会签拆分/DK2406-03会签.pdf",
+        "filename": "DK2406-03会签.pdf",
+        "format": "PDF",
+        "source_group": "source_3_DK2406",
+        "entity_count": 1,
+        "internal_text_items": 92,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "DK2406-03",
+        "confidence": 0.58,
+        "review_status": "pending_review",
+        "recognition_status": "candidate_pending_review",
+        "conflict": false,
+        "anomaly_flags": [
+          "low_confidence"
+        ],
+        "extracted_title": "前模组型材",
+        "extracted_material": "AL6061-T6",
+        "suppressed_project_prefixes": [
+          "DK2406"
+        ],
+        "candidates": [
+          {
+            "raw_value": "DK2406-03",
+            "normalized_value": "DK2406-03",
+            "source_type": "ocr",
+            "confidence": 0.58,
+            "evidence_text": "图面正则提取: DK2406-03",
+            "bbox": [
+              338.1817932128906,
+              1672.1170654296875,
+              391.022705078125,
+              1942.6689453125
+            ]
+          },
+          {
+            "raw_value": "DK2406",
+            "normalized_value": "DK2406",
+            "source_type": "ocr",
+            "confidence": 0.38,
+            "evidence_text": "图面正则提取: DK2406 [项目前缀降权]",
+            "bbox": [
+              377.2840576171875,
+              1303.9542236328125,
+              433.2954406738281,
+              1490.6881103515625
+            ]
+          }
+        ],
+        "golden_expected_code": "DK2406-03",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2333-01.dwg",
+        "filename": "CN2333-01.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 193,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2333-01",
+        "top_candidate_no": "CN2333-01",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "电气安装板型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2333-01",
+            "normalized_value": "CN2333-01",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2333-01",
+            "bbox": [
+              3163.940179514033,
+              -15.288106873805134,
+              3203.940179514033,
+              -10.442392588090847
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2333-01",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-01.dwg",
+        "filename": "CN2337-01.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 194,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-01",
+        "top_candidate_no": "CN2337-01",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "前边框型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-01",
+            "normalized_value": "CN2337-01",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-01",
+            "bbox": [
+              1335.869853504319,
+              -190.2597023196339,
+              1389.203186837653,
+              -183.7987499386815
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-01",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-02.dwg",
+        "filename": "CN2337-02.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 192,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-02",
+        "top_candidate_no": "CN2337-02",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "封条型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-02",
+            "normalized_value": "CN2337-02",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-02",
+            "bbox": [
+              1632.424043565368,
+              -190.2596981601945,
+              1685.757376898702,
+              -183.7987457792421
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-02",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-03.dwg",
+        "filename": "CN2337-03.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 321,
+        "internal_text_items": 55,
+        "auto_confirmed_no": "CN2337-03",
+        "top_candidate_no": "CN2337-03",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "底板型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-03",
+            "normalized_value": "CN2337-03",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-03",
+            "bbox": [
+              2135.9631309897854,
+              -154.28109750273984,
+              2235.9631309897864,
+              -142.16681178845414
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-03",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-04.dwg",
+        "filename": "CN2337-04.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 247,
+        "internal_text_items": 40,
+        "auto_confirmed_no": "CN2337-04",
+        "top_candidate_no": "CN2337-04",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "后梁型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-04",
+            "normalized_value": "CN2337-04",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-04",
+            "bbox": [
+              2497.506326321761,
+              -190.2596898413156,
+              2550.839659655095,
+              -183.7987374603632
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-04",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-05.dwg",
+        "filename": "CN2337-05.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 213,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-05",
+        "top_candidate_no": "CN2337-05",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "前梁型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-05",
+            "normalized_value": "CN2337-05",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-05",
+            "bbox": [
+              2734.40427325892,
+              -200.53928468130903,
+              2774.40427325892,
+              -195.69357039559475
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-05",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-06.dwg",
+        "filename": "CN2337-06.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 240,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-06",
+        "top_candidate_no": "CN2337-06",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "中梁型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-06",
+            "normalized_value": "CN2337-06",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-06",
+            "bbox": [
+              2952.270942031317,
+              -200.53928052186973,
+              2992.270942031317,
+              -195.69356623615545
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-06",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-07.dwg",
+        "filename": "CN2337-07.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 193,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-07",
+        "top_candidate_no": "CN2337-07",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "电气安装板型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-07",
+            "normalized_value": "CN2337-07",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-07",
+            "bbox": [
+              3169.001765799834,
+              -200.53927636243034,
+              3209.001765799834,
+              -195.69356207671606
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-07",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-08.dwg",
+        "filename": "CN2337-08.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 181,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-08",
+        "top_candidate_no": "CN2337-08",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "水管型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-08",
+            "normalized_value": "CN2337-08",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-08",
+            "bbox": [
+              3308.075640865068,
+              -215.95867415894418,
+              3328.075640865068,
+              -213.53581701608704
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-08",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-09.dwg",
+        "filename": "CN2337-09.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 191,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-09",
+        "top_candidate_no": "CN2337-09",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "吊点型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-09",
+            "normalized_value": "CN2337-09",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-09",
+            "bbox": [
+              3613.751604188348,
+              -444.8677284961427,
+              3633.751604188348,
+              -442.4448713532855
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-09",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-10.dwg",
+        "filename": "CN2337-10.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 181,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-10",
+        "top_candidate_no": "CN2337-10",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "水嘴型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-10",
+            "normalized_value": "CN2337-10",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-10",
+            "bbox": [
+              3536.508330845697,
+              -215.95867648403276,
+              3556.508330845697,
+              -213.53581934117562
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-10",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-11.dwg",
+        "filename": "CN2337-11.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 179,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-11",
+        "top_candidate_no": "CN2337-11",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "水嘴底座型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-11",
+            "normalized_value": "CN2337-11",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-11",
+            "bbox": [
+              3641.826044423292,
+              -215.95867648403276,
+              3661.826044423292,
+              -213.53581934117562
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-11",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-12.dwg",
+        "filename": "CN2337-12.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 186,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-12",
+        "top_candidate_no": "CN2337-12",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "水嘴底座1型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-12",
+            "normalized_value": "CN2337-12",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-12",
+            "bbox": [
+              3195.47649904245,
+              -458.13341967477635,
+              3215.47649904245,
+              -453.28770538906207
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-12",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/CN2337-13.dwg",
+        "filename": "CN2337-13.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 189,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "CN2337-13",
+        "top_candidate_no": "CN2337-13",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "水嘴底座2型材",
+        "extracted_material": "AL6005-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "CN2337-13",
+            "normalized_value": "CN2337-13",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: CN2337-13",
+            "bbox": [
+              3433.347081197433,
+              -458.86095458515337,
+              3453.347081197433,
+              -454.0152402994391
+            ]
+          }
+        ],
+        "golden_expected_code": "CN2337-13",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/DJ2332前横梁型材.dwg",
+        "filename": "DJ2332前横梁型材.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 229,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "",
+        "confidence": 0.0,
+        "review_status": "pending_review",
+        "recognition_status": "missing_no",
+        "conflict": false,
+        "anomaly_flags": [
+          "missing_no"
+        ],
+        "extracted_title": "DJ2332前横梁型材",
+        "extracted_material": "AL6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [],
+        "golden_expected_code": "DJ2332前横梁型材",
+        "golden_has_internal_no": false,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/DJ2332后侧吊耳右型材.dwg",
+        "filename": "DJ2332后侧吊耳右型材.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 293,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "",
+        "confidence": 0.0,
+        "review_status": "pending_review",
+        "recognition_status": "missing_no",
+        "conflict": false,
+        "anomaly_flags": [
+          "missing_no"
+        ],
+        "extracted_title": "DJ2332后侧吊耳右型材",
+        "extracted_material": "AL6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [],
+        "golden_expected_code": "DJ2332后侧吊耳右型材",
+        "golden_has_internal_no": false,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/DJ2332后侧吊耳左型材.dwg",
+        "filename": "DJ2332后侧吊耳左型材.dwg",
+        "format": "DWG",
+        "source_group": "source_1_CN2337",
+        "entity_count": 281,
+        "internal_text_items": 39,
+        "auto_confirmed_no": "",
+        "top_candidate_no": "",
+        "confidence": 0.0,
+        "review_status": "pending_review",
+        "recognition_status": "missing_no",
+        "conflict": false,
+        "anomaly_flags": [
+          "missing_no"
+        ],
+        "extracted_title": "DJ2332后侧吊耳左型材",
+        "extracted_material": "AL6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [],
+        "golden_expected_code": "DJ2332后侧吊耳左型材",
+        "golden_has_internal_no": false,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/JA-DJ1902A-12.dwg",
+        "filename": "JA-DJ1902A-12.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 132,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "JA-DJ1902A-12",
+        "top_candidate_no": "JA-DJ1902A-12",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6063-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "JA-DJ1902A-12",
+            "normalized_value": "JA-DJ1902A-12",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: JA-DJ1902A-12",
+            "bbox": [
+              12086.87483940792,
+              2027.540046775053,
+              12160.351567286007,
+              2035.584495754351
+            ]
+          }
+        ],
+        "golden_expected_code": "JA-DJ1902A-12",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/JA-DJ1902A-13.dwg",
+        "filename": "JA-DJ1902A-13.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 133,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "JA-DJ1902A-13",
+        "top_candidate_no": "JA-DJ1902A-13",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6063-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "JA-DJ1902A-13",
+            "normalized_value": "JA-DJ1902A-13",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: JA-DJ1902A-13",
+            "bbox": [
+              12336.58969560574,
+              2026.423286093205,
+              12410.066423483828,
+              2034.467735072503
+            ]
+          }
+        ],
+        "golden_expected_code": "JA-DJ1902A-13",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-01.dwg",
+        "filename": "XL-DJ2015-01.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 169,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-01",
+        "top_candidate_no": "XL-DJ2015-01",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-01",
+            "normalized_value": "XL-DJ2015-01",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-01",
+            "bbox": [
+              8621.518019849018,
+              2076.0313721200478,
+              8687.95329620324,
+              2084.075821099346
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-01",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-02.dwg",
+        "filename": "XL-DJ2015-02.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 230,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-02",
+        "top_candidate_no": "XL-DJ2015-02",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-02",
+            "normalized_value": "XL-DJ2015-02",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-02",
+            "bbox": [
+              8871.825637810745,
+              2038.8905383072845,
+              8950.53780771284,
+              2048.141654633477
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-02",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-03.dwg",
+        "filename": "XL-DJ2015-03.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 219,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-03",
+        "top_candidate_no": "XL-DJ2015-03",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-03",
+            "normalized_value": "XL-DJ2015-03",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-03",
+            "bbox": [
+              9140.429753132988,
+              2038.9301240172442,
+              9219.141923035084,
+              2048.181240343437
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-03",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-04.dwg",
+        "filename": "XL-DJ2015-04.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 237,
+        "internal_text_items": 88,
+        "auto_confirmed_no": "XL-DJ2015-04",
+        "top_candidate_no": "XL-DJ2015-04",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6063-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-04",
+            "normalized_value": "XL-DJ2015-04",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-04",
+            "bbox": [
+              9570.04482048473,
+              2055.2326536008013,
+              9677.70937983777,
+              2067.886571845237
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-04",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-05.dwg",
+        "filename": "XL-DJ2015-05.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 252,
+        "internal_text_items": 88,
+        "auto_confirmed_no": "XL-DJ2015-05",
+        "top_candidate_no": "XL-DJ2015-05",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6063-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-05",
+            "normalized_value": "XL-DJ2015-05",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-05",
+            "bbox": [
+              10073.04382824545,
+              2053.8504800961123,
+              10180.70838759849,
+              2066.504398340548
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-05",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-06.dwg",
+        "filename": "XL-DJ2015-06.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 217,
+        "internal_text_items": 88,
+        "auto_confirmed_no": "XL-DJ2015-06",
+        "top_candidate_no": "XL-DJ2015-06",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6063-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-06",
+            "normalized_value": "XL-DJ2015-06",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-06",
+            "bbox": [
+              10566.61270588626,
+              2053.8504800961123,
+              10674.2772652393,
+              2066.504398340548
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-06",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-07.dwg",
+        "filename": "XL-DJ2015-07.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 163,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-07",
+        "top_candidate_no": "XL-DJ2015-07",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-07",
+            "normalized_value": "XL-DJ2015-07",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-07",
+            "bbox": [
+              10886.14203457139,
+              2025.775426371237,
+              10954.587399703647,
+              2033.819875350535
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-07",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-08.dwg",
+        "filename": "XL-DJ2015-08.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 137,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-08",
+        "top_candidate_no": "XL-DJ2015-08",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-08",
+            "normalized_value": "XL-DJ2015-08",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-08",
+            "bbox": [
+              11126.26024711448,
+              2025.775426371237,
+              11194.705612246737,
+              2033.819875350535
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-08",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-09.dwg",
+        "filename": "XL-DJ2015-09.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 132,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-09",
+        "top_candidate_no": "XL-DJ2015-09",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6063-T5",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-09",
+            "normalized_value": "XL-DJ2015-09",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-09",
+            "bbox": [
+              12589.1534599272,
+              2025.775426371237,
+              12657.598825059456,
+              2033.819875350535
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-09",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-10.dwg",
+        "filename": "XL-DJ2015-10.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 147,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-10",
+        "top_candidate_no": "XL-DJ2015-10",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-10",
+            "normalized_value": "XL-DJ2015-10",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-10",
+            "bbox": [
+              11355.04591340103,
+              2025.775426371237,
+              11421.481189755254,
+              2033.819875350535
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-10",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-11.dwg",
+        "filename": "XL-DJ2015-11.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 146,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-11",
+        "top_candidate_no": "XL-DJ2015-11",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-11",
+            "normalized_value": "XL-DJ2015-11",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-11",
+            "bbox": [
+              11589.23856535466,
+              2025.775426371237,
+              11654.666750386285,
+              2033.819875350535
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-11",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/XL-DJ2015-12.dwg",
+        "filename": "XL-DJ2015-12.dwg",
+        "format": "DWG",
+        "source_group": "source_2_DJ2015",
+        "entity_count": 164,
+        "internal_text_items": 81,
+        "auto_confirmed_no": "XL-DJ2015-12",
+        "top_candidate_no": "XL-DJ2015-12",
+        "confidence": 0.82,
+        "review_status": "auto_confirmed",
+        "recognition_status": "auto_confirmed",
+        "conflict": false,
+        "anomaly_flags": [],
+        "extracted_title": "",
+        "extracted_material": "6061-T6",
+        "suppressed_project_prefixes": [],
+        "candidates": [
+          {
+            "raw_value": "XL-DJ2015-12",
+            "normalized_value": "XL-DJ2015-12",
+            "source_type": "title_block",
+            "confidence": 0.82,
+            "evidence_text": "标题栏区域正则提取: XL-DJ2015-12",
+            "bbox": [
+              11829.51808092545,
+              2025.775426371237,
+              11896.956354735108,
+              2033.819875350535
+            ]
+          }
+        ],
+        "golden_expected_code": "XL-DJ2015-12",
+        "golden_has_internal_no": true,
+        "golden_exact_top_match": true
+      }
+    ]
+  },
+  "ai_usage": {
+    "provider": "offline_deterministic_and_rapidocr",
+    "deepseek_api_calls": 0,
+    "total_cost_usd": 0.0
+  }
+}

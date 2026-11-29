@@ -1,0 +1,729 @@
+"""新入库追加历史 XLS；仅在副本中调用独立 Excel，绝不重算旧总账。"""
+from __future__ import annotations
+
+import gc
+import json
+import os
+import re
+import shutil
+import hashlib
+from contextlib import contextmanager
+from pathlib import Path
+from time import sleep
+
+from core.hashing import sha256_file
+
+HEADERS = ["序号", "项目号", "模具编号", "材质", "截面图", "总宽（MM）", "总高（MM）",
+           "型材定尺MM", "型材物料编码", "图纸类别cad/pdf/会签版", "模具是否可以正常使用",
+           "模具存放地", "模具设计是否兼容挤压机通用化", "型材类型", "备注"]
+
+
+def _normal(value):
+    return re.sub(r"\s+", "", str(value or "")).upper()
+
+
+def file_roles(value):
+    mapping={'cad':'cad','dwg':'cad','dxf':'cad','pdf':'pdf','会签':'countersign',
+             '会签版':'countersign','会签pdf':'countersign','countersign':'countersign'}
+    roles=set()
+    for word in re.split(r'[+/,，、;；\s]+',str(value or '').lower().strip()):
+        if not word:continue
+        if word not in mapping:raise ValueError('原文件类别无法可靠识别，请先核对')
+        roles.add(mapping[word])
+    return roles
+
+
+def roles_text(roles):
+    return '+'.join(label for role,label in (('cad','cad'),('pdf','pdf'),('countersign','会签版')) if role in roles)
+
+
+def commit_section_index(conn,import_id,record_id,receipt,descriptor):
+    if not descriptor or not receipt.get('section_inserted'):return
+    conn.execute('UPDATE ledger_records SET section_image_path=?,image_bind_status=?,image_note=? WHERE id=?',
+        (descriptor['path'],'matched','当前文件版本的原始截面及尺寸标注',record_id))
+    conn.execute('INSERT INTO ledger_images(import_id,sheet_name,image_source,shape_name,anchor_row,anchor_col,asset_path,image_sha256,bind_status,bind_note) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?)',(import_id,receipt['sheet'],'verified_section_preview',
+        'GX_SECTION_'+str(receipt['row']),receipt['row'],5,descriptor['path'],descriptor['sha256'],'matched','保存时同步截面图'))
+
+
+def section_signature(path,sheet_name,row,*,reference_row=None):
+    """只计算目标截面图的内容和锚点指纹，不因其他行编辑而失效。"""
+    from modules.ledger_linker import _read_ole2_streams,_parse_biff8_embedded_drawings
+    import xlrd
+    streams=_read_ole2_streams(Path(path))
+    if 'Workbook' not in streams:raise ValueError('此工作簿缺少可核实的 BIFF8 图片信息，不能自动恢复截面图')
+    book=xlrd.open_workbook(str(path))
+    try:
+        names=book.sheet_names()
+        sheet=book.sheet_by_name(sheet_name)
+        value=sheet.cell_value(row-1,4) if row<=sheet.nrows and sheet.ncols>4 else None
+    finally:book.release_resources()
+    blips,shapes=_parse_biff8_embedded_drawings(streams.get('Workbook',b''),names)
+    selected=[]
+    for shape in shapes.get(sheet_name,[]):
+        anchor=shape.get('anchor')
+        if not anchor:continue
+        if anchor['row1']<=row<=anchor['row2'] and anchor['col1']<=5<=anchor['col2']:
+            pib=shape.get('pib')
+            if not pib or not 1<=int(pib)<=len(blips):raise ValueError('截面图图片内容无法核实')
+            anchor=dict(anchor)
+            if reference_row is not None:
+                for key in ('row1','row2'):anchor[key]-=row-reference_row
+            selected.append({'anchor':anchor,'sha256':hashlib.sha256(blips[int(pib)-1][1]).hexdigest()})
+    selected.sort(key=lambda item:json.dumps(item,sort_keys=True))
+    return hashlib.sha256(json.dumps({'value':value,'pictures':selected},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+
+
+def apply_draft_fields(values, fields, explicit_fields=()):
+    """保留人工宽高及明确清空；旧草稿自动产生的空宽高不覆盖新识别值。"""
+    result=list(values)
+    for header,value in fields.items():
+        if header not in HEADERS or header==HEADERS[4]:
+            continue
+        if header in (HEADERS[5],HEADERS[6]) and header not in explicit_fields:
+            continue
+        result[HEADERS.index(header)]=value
+    return result
+
+
+def snapshot(path):
+    """不通过 Office 读回缓存值及 WPS 私有图片流，防止重算破坏。"""
+    import xlrd
+    from modules.ledger_linker import _read_ole2_streams
+    book = xlrd.open_workbook(str(path), formatting_info=True)
+    try:
+        sheets = []
+        for sheet in book.sheets():
+            def style(cell):
+                xf = book.xf_list[cell.xf_index]
+                font = book.font_list[xf.font_index]
+                # WPS 的 weight=700/bold=0 会被 Excel 规范化为 bold=1，显示相同。
+                return [vars(xf.alignment), vars(xf.border), vars(xf.background), vars(xf.protection),
+                        {k: v for k, v in vars(font).items() if k not in {"font_index", "bold"}},
+                        bool(font.bold or font.weight >= 700), book.format_map[xf.format_key].format_str]
+            # 包括业务区以外的所有非空单元格，不忽略历史备注/公式缓存。
+            cells = {(r, c): (cell.ctype, cell.value, style(cell)) for r in range(sheet.nrows)
+                     for c in range(sheet.ncols) if (cell := sheet.cell(r, c)).ctype != 0}
+            sheets.append((sheet.name, cells, list(sheet.merged_cells)))
+        return sheets, {k: v for k, v in _read_ole2_streams(Path(path)).items()
+                        if k in {"ETCellImageData", "ETExtData"}}
+    finally:
+        book.release_resources()
+
+
+def supplement_existing(sheets, values):
+    """同编号不同文件类型只补空白字段，不覆盖历史业务内容和图片。"""
+    headers = [(name, r, cells) for name, cells, _ in sheets
+               for r in sorted({r for r, _ in cells})
+               if [_normal(cells.get((r,c),(0,''))[1]) for c in range(15)] == list(map(_normal, HEADERS))]
+    if len(headers) != 1:
+        raise ValueError("总账表头不唯一或不匹配")
+    name, header, cells = headers[0]
+    matches = sorted({r for (r,c),cell in cells.items() if r > header and c == 2
+                      and _normal(cell[1]) == _normal(values[2])})
+    if not matches:
+        return list(values), {}
+    if len(matches) != 1:
+        raise ValueError("总账有多行同模具编号，需人工核对，禁止重复追加")
+    r = matches[0]
+    previous = [cells.get((r,c),(0,None))[1] for c in range(15)]
+    def roles(text):
+        result = set()
+        for token in re.split(r'[+/,，、;；\s]+', str(text or '').lower().strip()):
+            if not token:
+                continue
+            role = {'cad':'cad','dwg':'cad','dxf':'cad','pdf':'pdf',
+                    '会签':'会签版','会签版':'会签版','会签pdf':'会签版',
+                    'countersign':'会签版'}.get(token)
+            if role is None:
+                raise ValueError("总账原文件类别无法可靠识别，请先核对类别")
+            result.add(role)
+        return result
+    old_roles, new_roles = roles(previous[9]), roles(values[9])
+    if not old_roles:
+        raise ValueError("同编号总账缺少原文件类别，不能判定是否重复，请先核对类别")
+    if old_roles & new_roles:
+        raise ValueError("总账同编号已存在相同文件类别，禁止重复入库")
+    merged, columns = list(previous), {9}
+    for c in set(range(15)) - {0,2,4,9}:
+        old, new = previous[c], values[c]
+        if new in (None, ''):
+            continue
+        if old in (None, ''):
+            merged[c] = new
+            columns.add(c)
+        elif _normal(old) != _normal(new):
+            # Excel 常把 100 存为 100.0；数值相同不算冲突。
+            try:
+                equal = float(old) == float(new)
+            except (ValueError, TypeError):
+                equal = False
+            if not equal:
+                raise ValueError(f"总账同编号的{HEADERS[c]}与本次信息不一致，请先核对")
+    merged[9] = '+'.join(role for role in ('cad','pdf','会签版') if role in old_roles | new_roles)
+    return merged, {'edit_sheet':name, 'edit_row':r+1, 'edit_columns':columns}
+
+
+def replacement_values(sheets, values):
+    """明确替换时只更新识别字段；人工字段、空缺新值保留原行。"""
+    headers = [(name, r, cells) for name, cells, _ in sheets
+               for r in sorted({r for r, _ in cells})
+               if [_normal(cells.get((r,c),(0,''))[1]) for c in range(15)] == list(map(_normal, HEADERS))]
+    if len(headers) != 1:
+        raise ValueError('总账表头不唯一或不匹配')
+    name, header, cells = headers[0]
+    matches = sorted({r for (r,c),cell in cells.items() if r>header and c==2
+                      and _normal(cell[1])==_normal(values[2])})
+    if len(matches) != 1:
+        raise ValueError('替换需要唯一同模具编号的原总账行，不追加或猜测目标')
+    index = matches[0]
+    old = [cells.get((index,c),(0,None))[1] for c in range(15)]
+    merged = list(old)
+    missing = []
+    for c in (3,5,6):
+        if values[c] not in (None,''):
+            merged[c] = values[c]
+        else:
+            missing.append(HEADERS[c])
+    # 替换不会移除其他类别；类别最终根据保留及新增的关联文件计算。
+    merged[9] = values[9]
+    return merged, {'edit_sheet':name,'edit_row':index+1,'edit_columns':{3,5,6,9}}, old, missing
+
+
+def _start_excel_application():
+    """Retry a transient COM server launch failure before opening any workbook."""
+    import win32com.client
+    from pywintypes import com_error
+
+    try:
+        return win32com.client.DispatchEx("Excel.Application")
+    except com_error as exc:
+        if exc.hresult != -2146959355:  # CO_E_SERVER_EXEC_FAILURE
+            raise
+    sleep(0.5)
+    return win32com.client.DispatchEx("Excel.Application")
+
+
+def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit_row=None, edit_columns=None,
+                      supplement=False, replace_section=False, section_from_workbook=None,fill_missing_section=False,section_from_row=None):
+    """只编辑调用者提供的事务副本；缺少 Excel 或保真失败即报错。"""
+    import pythoncom
+    before, streams = snapshot(path)
+    supplement_values = None
+    if supplement and edit_row is None:
+        values, edits = supplement_existing(before, values)
+        if edits:
+            edit_sheet, edit_row, edit_columns = edits['edit_sheet'], edits['edit_row'], edits['edit_columns']
+            section_image = None  # 原行截面图原样保留，不覆盖或叠加。
+            supplement_values = values
+    matches = []
+    for name, cells, _ in before:
+        for r in sorted({r for r, _ in cells}):
+            if [_normal(cells.get((r, c), (0, ""))[1]) for c in range(15)] == list(map(_normal, HEADERS)):
+                matches.append((name, r))
+    if len(matches) != 1:
+        raise ValueError("总账表头不唯一或不匹配，停止入库，不猜测列位置")
+    name, header = matches[0]
+    if edit_sheet is not None and name != edit_sheet:
+        raise ValueError("总账工作表与编辑目标不一致")
+    cells = next(cells for sheet, cells, _ in before if sheet == name)
+    if (edit_row is None or edit_columns is None or 2 in edit_columns) and any(
+        _normal(cell[1]) == _normal(values[2]) for (r, c), cell in cells.items()
+        if r > header and c == 2 and r+1 != edit_row):
+        raise ValueError(f"总账已存在模具编号 {values[2]}，禁止覆盖或重复追加")
+    next_row = edit_row if edit_row is not None else max([header, *[r for r, _ in cells]]) + 2
+    if not isinstance(next_row, int) or next_row <= header+1:
+        raise ValueError("不能编辑总账表头")
+    columns = set(edit_columns if edit_row is not None and edit_columns is not None else set(range(15))-{4})
+    if not columns.issubset(set(range(15)) - {4}):
+        if edit_row is not None:
+            raise ValueError("截面图列不可编辑")
+        columns.discard(4)
+    if next_row > 65536:
+        raise ValueError("XLS 已达到行数上限，停止入库")
+    seqs = [cell[1] for (r, c), cell in cells.items() if r > header and c == 0
+            and isinstance(cell[1], (float, int)) and cell[1] >= 0 and float(cell[1]).is_integer()]
+    values = list(values)
+    if edit_row is None and values[0] in (None, ''):
+        values[0] = int(max(seqs, default=0)) + 1
+    pythoncom.CoInitialize()
+    app = book = scratch = sheet = None
+    try:
+        app = _start_excel_application()
+        app.Visible = False
+        app.DisplayAlerts = False
+        app.EnableEvents = False
+        app.AskToUpdateLinks = False
+        app.AutomationSecurity = 3
+        scratch = app.Workbooks.Add()  # 必须先有工作簿，才能设置手动计算。
+        app.Calculation = -4135
+        app.CalculateBeforeSave = False
+        book = app.Workbooks.Open(str(Path(path).resolve()), UpdateLinks=0, ReadOnly=False,
+                                  IgnoreReadOnlyRecommended=True, AddToMru=False)
+        if book.ReadOnly:
+            raise PermissionError("Excel 副本为只读，停止入库")
+        sheet = book.Worksheets(name)
+        if fill_missing_section and section_image and edit_row is not None:
+            occupied=bool(sheet.Cells(next_row,5).HasFormula or sheet.Cells(next_row,5).Value2 not in (None,''))
+            for picture in sheet.Shapes:
+                if (picture.TopLeftCell.Row<=next_row<=picture.BottomRightCell.Row
+                        and picture.TopLeftCell.Column<=5<=picture.BottomRightCell.Column):occupied=True
+            picture=None
+            if occupied:section_image=None  # 原图、公式及跨单元格对象都不覆盖、不叠加。
+        old_formulas = {str(s.Name): (s.UsedRange.Row, s.UsedRange.Column, s.UsedRange.Formula)
+                        for s in book.Worksheets}
+        # 复制格式，不复制历史记录内容、公式或图片。
+        if edit_row is None:
+            sheet.Range(f"A{next_row-1}:O{next_row-1}").Copy()
+            sheet.Range(f"A{next_row}:O{next_row}").PasteSpecial(Paste=-4122)
+            app.CutCopyMode = False
+            sheet.Rows(next_row).RowHeight = sheet.Rows(next_row-1).RowHeight
+        for c, value in enumerate(values, 1):
+            if c-1 in columns and (edit_row is not None or value not in (None, "")):
+                cell = sheet.Cells(next_row, c)
+                if isinstance(value, str):
+                    cell.NumberFormat = "@"  # 阻止 =、+、@ 前缀被解释成公式。
+                cell.Value2 = value
+                cell = None
+        image_name = None
+        if replace_section and (section_image or section_from_workbook):
+            # 仅处理目标行 E 列锚定的普通图片，跨行/跨列及 WPS 私有图像不猜测替换。
+            if edit_row is None:
+                raise ValueError('替换截面图必须指定原总账行')
+            if sheet.Cells(next_row,5).HasFormula or sheet.Cells(next_row,5).Value2 not in (None,''):
+                raise ValueError('截面图单元格包含公式或私有图片，请先人工核对，禁止叠加图片')
+            for shape_index in range(sheet.Shapes.Count,0,-1):
+                picture = sheet.Shapes.Item(shape_index)
+                overlaps=(picture.TopLeftCell.Row <= next_row <= picture.BottomRightCell.Row
+                          and picture.TopLeftCell.Column <= 5 <= picture.BottomRightCell.Column)
+                if overlaps:
+                    if picture.TopLeftCell.Row != next_row or picture.TopLeftCell.Column != 5:
+                        raise ValueError('其他图形覆盖截面图单元格，禁止自动替换')
+                    if picture.Type not in (11,13):
+                        raise ValueError('原截面图不是普通图片对象，不能安全自动替换')
+                    if picture.BottomRightCell.Row != next_row or picture.BottomRightCell.Column != 5:
+                        raise ValueError('原截面图跨越单元格，不能安全自动替换')
+                    picture.Delete()
+                picture = None
+            if section_from_workbook:
+                source_book = app.Workbooks.Open(str(Path(section_from_workbook).resolve()),
+                                                UpdateLinks=0,ReadOnly=True,AddToMru=False)
+                try:
+                    source_sheet = source_book.Worksheets(name)
+                    source_row = int(section_from_row or next_row)
+                    if source_sheet.Cells(source_row,5).HasFormula or source_sheet.Cells(source_row,5).Value2 not in (None,''):
+                        raise ValueError('旧版截面图不是可安全恢复的普通图片')
+                    for picture in source_sheet.Shapes:
+                        if picture.TopLeftCell.Row == source_row and picture.TopLeftCell.Column == 5:
+                            if picture.Type not in (11,13):
+                                raise ValueError('旧版截面图不是普通图片对象，不能自动恢复')
+                            if picture.BottomRightCell.Row != source_row or picture.BottomRightCell.Column != 5:
+                                raise ValueError('旧版截面图跨越单元格，不能自动恢复')
+                            picture.Copy()
+                            sheet.Activate()
+                            sheet.Paste()
+                            restored = sheet.Shapes.Item(sheet.Shapes.Count)
+                            restored.Left = picture.Left
+                            restored.Top = sheet.Cells(next_row,5).Top + picture.Top - source_sheet.Cells(source_row,5).Top
+                            restored.Width,restored.Height = picture.Width,picture.Height
+                            restored.Placement = picture.Placement
+                            restored = None
+                    source_sheet = picture = None
+                finally:
+                    source_book.Close(False)
+                    source_book = None
+        if section_image:
+            from PIL import Image
+            with Image.open(section_image) as image:
+                iw, ih = image.size
+            sheet.Rows(next_row).RowHeight = max(72, sheet.Rows(next_row).RowHeight)
+            anchor = sheet.Cells(next_row, 5)
+            factor = min((anchor.Width-4)/iw, (anchor.Height-4)/ih)
+            if factor <= 0:
+                raise ValueError("截面图单元格不可见，停止入库")
+            shape = sheet.Shapes.AddPicture(str(Path(section_image).resolve()), False, True,
+                anchor.Left+2, anchor.Top+2, iw*factor, ih*factor)
+            image_name = f"GX_SECTION_{next_row}"
+            shape.Name = image_name
+            shape.Placement = 1
+            shape = anchor = None
+        book.CheckCompatibility = False
+        book.Save()
+        book.Close(SaveChanges=False)
+        sheet = None
+        book = app.Workbooks.Open(str(Path(path).resolve()), UpdateLinks=0, ReadOnly=True,
+                                  IgnoreReadOnlyRecommended=True, AddToMru=False)
+        if image_name:
+            inserted = book.Worksheets(name).Shapes.Item(image_name)
+            if inserted.TopLeftCell.Row != next_row or inserted.TopLeftCell.Column != 5:
+                raise ValueError("新增截面图锚点验证失败")
+            inserted = None
+        for oldname, _, _ in before:
+            # 使用原范围，避免新行改变 UsedRange 的尺寸。
+            start_row, start_col, previous = old_formulas[oldname]
+            if isinstance(previous, tuple):
+                rows, cols = len(previous), len(previous[0])
+                current = book.Worksheets(oldname).Range(
+                    book.Worksheets(oldname).Cells(start_row, start_col),
+                    book.Worksheets(oldname).Cells(start_row+rows-1, start_col+cols-1)).Formula
+                if any(value != current[r][c] for r, row in enumerate(previous) for c, value in enumerate(row)
+                           if not (oldname == name and start_row+r == next_row and start_col+c-1 in columns)):
+                    raise ValueError("总账历史公式变化，禁止写回")
+        book.Close(SaveChanges=False)
+        book = None
+    finally:
+        if book is not None:
+            book.Close(SaveChanges=False)
+        if app is not None:
+            app.Quit()
+        book = sheet = scratch = app = None
+        gc.collect()
+        pythoncom.CoUninitialize()
+    after, after_streams = snapshot(path)
+    if streams != after_streams or [s[0] for s in before] != [s[0] for s in after]:
+        raise ValueError("总账旧图片索引或工作表变化，禁止写回")
+    for (oldname, oldcells, merges), (_, newcells, newmerges) in zip(before, after):
+        if merges != newmerges or any(newcells.get(k) != v for k, v in oldcells.items()
+            if not (edit_row is not None and oldname == name and k[0]+1 == next_row and k[1] in columns)):
+            raise ValueError("总账旧单元格内容变化，禁止写回")
+    actual = next(c for n, c, _ in after if n == name)
+    for c, value in enumerate(values):
+        if c in columns and value not in (None, "") and actual.get((next_row-1, c), (0, None))[1] != value:
+            raise ValueError("总账追加行验证失败")
+        if edit_row is not None and c in columns and value in (None, "") and actual.get((next_row-1,c),(0,""))[1] not in (None, ""):
+            raise ValueError("总账清空字段验证失败")
+    receipt = {"sheet": name, "row": next_row, "mould_number": values[2], "seq_no": values[0]}
+    receipt['section_inserted']=bool(image_name)
+    if supplement_values is not None:
+        receipt['values'] = list(values)
+    return receipt
+
+
+@contextmanager
+def workbook_lock(path):
+    """禁止其他写入者；允许本事务重命名。Office 占用时立即失败。"""
+    if os.name != "nt":
+        raise OSError("历史 XLS 安全写入仅支持 Windows Excel")
+    import win32con
+    import win32file
+    handle = win32file.CreateFile(str(path), win32con.GENERIC_READ,
+        win32con.FILE_SHARE_READ | win32con.FILE_SHARE_DELETE, None, win32con.OPEN_EXISTING, 0, None)
+    try:
+        yield
+    finally:
+        handle.Close()
+
+
+@contextmanager
+def ledger_mutex(path):
+    """同一总账即使由不同数据库发起，也只能有一个应用写入者。"""
+    import win32con
+    import win32file
+    handle = win32file.CreateFile(str(path) + ".guoxuan.lock",
+        win32con.GENERIC_READ | win32con.GENERIC_WRITE | win32con.DELETE,
+        0, None, win32con.OPEN_ALWAYS, win32con.FILE_FLAG_DELETE_ON_CLOSE, None)
+    try:
+        yield
+    finally:
+        handle.Close()
+
+
+def cleanup_unprepared(plan, target):
+    """尚未写入操作日志时只丢弃本次新建的工作副本；不触碰源表。"""
+    database=Path(plan['database'])
+    journal=database.parent/(database.name+'.admission-journal')/(plan['id']+'.json')
+    if plan.get('state')!='prepared' or journal.exists():
+        return
+    base=Path(target).resolve().parent/('.guoxuan-ledger-'+plan['id'])
+    try:
+        if not base.is_dir() or base.is_symlink() or base.resolve()!=base:
+            return
+        for name in ('before.xls','prepared.xls','section.png'):
+            path=base/name
+            if path.is_file() and not path.is_symlink():
+                path.unlink()
+        if not any(base.iterdir()):base.rmdir()
+    except OSError:
+        pass  # 文件占用不掩盖原始失败；下次清理可重试。
+
+
+def prepare(db, plan, rows, options, resources, guard=None):
+    if plan['kind']=='void':
+        from core.void_ledger import prepare as prepare_void
+        return prepare_void(db,plan,rows,resources,guard)
+    if plan["kind"] != "approve" or all(r["admission_status"] == "approved" for r in rows):
+        return
+    imported = db.get_latest_ledger_import()
+    if not imported:
+        raise ValueError('请先导入当前图库的历史 Excel 总账，未配置总账不能正式入库')
+    if imported["library_id"] != rows[0]["library_id"]:
+        raise ValueError("最近历史总账属于其他图库，请先导入当前图库的目标总账")
+    target = Path(imported["workbook_path"]).resolve()
+    if plan.get('replacement') and (str(target)!=plan['replacement']['workbook']
+            or imported['id']!=plan['replacement']['import_id']):
+        raise ValueError('最近导入总账已切换，请重新查看替换差异')
+    if target.suffix.lower() != ".xls":
+        raise ValueError("自动追加当前仅支持经过保真验证的 XLS 总账")
+    if guard:
+        guard.assert_writable(target, operation="ledger_admission")
+    resources.enter_context(ledger_mutex(target))
+    resources.enter_context(workbook_lock(target))
+    base = target.parent / (".guoxuan-ledger-" + plan["id"])
+    base.mkdir(exist_ok=False)
+    resources.callback(cleanup_unprepared,plan,target)
+    backup, prepared = base / "before.xls", base / "prepared.xls"
+    shutil.copy2(target, backup)
+    shutil.copy2(backup, prepared)
+    before = sha256_file(target)
+    if sha256_file(backup) != before:
+        raise OSError("总账备份哈希不匹配")
+    row = next((r for r in rows if r["file_format"] in {"dwg", "dxf"}), rows[0])
+    from modules.profile_dimensions import render_section
+    section_image=None
+    ordered=sorted(rows,key=lambda r:r['file_format'] not in {'dwg','dxf'})
+    for candidate in ordered:
+        candidate_meta=json.loads(candidate.get('metadata_json') or '{}')
+        from modules.review_metadata import enrich
+        from modules.section_preview import prepare_ledger_section
+        candidate_meta=enrich(candidate,candidate_meta)
+        descriptor=prepare_ledger_section(db,candidate,candidate_meta,base/'section.png',guard)
+        if descriptor:
+            section_image=str(base/'section.png')
+            plan['section_descriptor']=descriptor;plan['section_source_id']=candidate['id']
+            break
+    meta = json.loads(row.get("metadata_json") or "{}")
+    from modules.review_metadata import enrich
+    meta=enrich(row,meta)
+    plan['dimension_updates']={row['id']:(meta.get('recognition_evidence') or {}).get('profile_dimensions')}
+    from modules.profile_dimensions import for_ledger
+    dims = for_ledger(meta)
+    number = options["new_drawing_no"]
+    project = re.sub(r"-\d+$", "", number)
+    material = options.get("manual_confirmed_material")
+    if material is None:
+        material = meta.get("manual_confirmed_material",meta.get("extracted_material") or
+                            (meta.get('recognition_evidence') or {}).get('extracted_material') or "")
+    roles = ["cad" if r["file_format"] in {"dwg", "dxf"} else
+             "会签版" if (options.get("is_countersigned") if r["id"] == options.get("primary_id")
+                          and options.get("is_countersigned") is not None else r["is_countersigned"]) else "pdf"
+             for r in rows]
+    values = [None, project, number, material, None, dims["width_mm"], dims["height_mm"],
+              None, None, "+".join(roles), None, None, None, None, None]
+    values=apply_draft_fields(values,meta.get('ledger_draft_fields') or {},meta.get('ledger_explicit_fields') or ())
+    values[2],values[3]=number,material
+    try:
+        if plan.get('replacement'):
+            replacement = plan['replacement']
+            if replacement.get('restore_source'):
+                section_image = None
+            elif not replacement['image_changed']:
+                section_image = None
+            elif section_image is None:
+                raise ValueError('新版截面图未通过来源校验，请重新核对替换差异')
+            if before != replacement['workbook_sha256']:
+                raise ValueError('确认后源总账已变化，请重新查看替换差异')
+            if replacement.get('restore_values') is not None:
+                values = replacement['restore_values']
+                edits = replacement['edits']
+            else:
+                values, edits, _, _ = replacement_values(snapshot(prepared)[0], replacement['values'])
+            if values != replacement['values']:
+                raise ValueError('替换字段差异已变化，请重新确认')
+            receipt = append_native_xls(prepared,values,section_image if not replacement.get('restore_source') else None,
+                **edits,replace_section=True,section_from_workbook=replacement.get('restore_source'),
+                section_from_row=replacement.get('restore_source_row'))
+            receipt['values'] = values
+        else:
+            void_bindings=[json.loads(r.get('metadata_json') or '{}').get('ledger_void') for r in rows]
+            if any(void_bindings):
+                if not all(void_bindings) or any(binding!=void_bindings[0] for binding in void_bindings):
+                    raise ValueError('原作废记录关联不完整，禁止部分重新入库')
+                binding=void_bindings[0]
+                if Path(binding['workbook']).resolve()!=target or db.get_state('admission_operation:'+binding['operation_id'])!='committed':
+                    raise ValueError('原作废事务或总账来源无法核实')
+                if 'row_deleted' in binding:
+                    # New voiding removes empty rows, or only removes outgoing roles.
+                    # Re-admission finds the current row by number instead of reusing a stale row number.
+                    receipt=append_native_xls(prepared,values,section_image,supplement=True)
+                else:
+                    merged,edits,previous,_=replacement_values(snapshot(prepared)[0],values)
+                    if (edits['edit_sheet'],edits['edit_row'])!=(binding['sheet'],binding['row']):
+                        raise ValueError('原作废总账行已变化')
+                    if previous[10] not in ('作废','部分作废'):raise ValueError('总账使用状态已被外部修改，需先核对')
+                    merged[9]=roles_text(file_roles(previous[9])|file_roles(values[9]))
+                    merged[10]=binding.get('previous_usage_status')
+                    edits['edit_columns'].add(10)
+                    receipt=append_native_xls(prepared,merged,**edits)
+                    receipt['values']=merged
+            else:
+                receipt = append_native_xls(prepared, values, section_image, supplement=True)
+    except Exception:
+        cleanup_finished({'id':plan['id'], 'state':'rolled_back', 'ledger':{
+            'target':str(target),'backup':str(backup),'prepared':str(prepared),
+            'before':before,'after':sha256_file(prepared)}})
+        raise
+    values = receipt.pop('values', values)
+    # 两个副本必须先落盘，日志写好后才能替换目标。
+    for path in (backup, prepared):
+        with path.open("r+b") as stream:
+            stream.flush()
+            os.fsync(stream.fileno())
+    plan["ledger"] = {"target": str(target), "before": before, "after": sha256_file(prepared),
+                      "backup": str(backup), "prepared": str(prepared), "import_id": imported["id"],
+                      "receipt": receipt, "dimensions": dims,
+                      "values": [receipt.get('seq_no',values[0]),*values[1:]]}
+    plan['cleanup_ledger_temp'] = True
+
+
+def commit_index(db, conn, plan, rows, now):
+    """Excel 与正式记录同次提交索引，补充类型后界面立即可见。"""
+    part = plan.get('ledger')
+    if not part or 'values' not in part:
+        return
+    from modules.drawing_identity import normalize_drawing_no
+    from core.admission import metadata, AdmissionService
+    from core.ledger_editor import LedgerEditorService
+    values, receipt = part['values'], part['receipt']
+    args = (part['import_id'],receipt['sheet'],receipt['row'])
+    indexed = conn.execute('SELECT * FROM ledger_records WHERE import_id=? AND sheet_name=? AND row_index=?',args).fetchall()
+    if len(indexed)>1:
+        raise ValueError('同一总账行存在多个索引，需人工核对')
+    if not indexed:
+        conn.execute('INSERT INTO ledger_records(import_id,sheet_name,row_index,raw_drawing_no,normalized_drawing_no,updated_at) VALUES (?,?,?,?,?,?)',
+                     (*args,str(values[2]),normalize_drawing_no(str(values[2])),now))
+    record = conn.execute('SELECT * FROM ledger_records WHERE import_id=? AND sheet_name=? AND row_index=?',args).fetchone()
+    commit_section_index(conn,part['import_id'],record['id'],receipt,plan.get('section_descriptor'))
+    if plan.get('replacement'):
+        replacement=plan['replacement']
+        conn.execute('UPDATE ledger_records SET drawing_title=? WHERE id=?',(replacement['title'],record['id']))
+        if replacement['image_changed']:
+            section_asset=replacement.get('section_asset') or ''
+            conn.execute('UPDATE ledger_records SET section_image_path=?,image_bind_status=?,image_note=? WHERE id=?',
+                (section_asset,'bound' if section_asset else 'none','版本替换或恢复同步',record['id']))
+    raw=json.loads(record['raw_fields_json'] or '{}')
+    raw.update({h:v for h,v in zip(HEADERS,values) if h!=HEADERS[4]})
+    conn.execute('UPDATE ledger_records SET seq_no=?,project_no=?,raw_drawing_no=?,normalized_drawing_no=?,material=?,width_mm=?,height_mm=?,profile_type=?,category_hint=?,raw_fields_json=?,updated_at=? WHERE id=?',
+        (*[str(values[i] if values[i] is not None else '') for i in (0,1,2)],normalize_drawing_no(str(values[2])),
+         *[str(values[i] if values[i] is not None else '') for i in (3,5,6,13,9)],json.dumps(raw,ensure_ascii=False),now,record['id']))
+    for old in rows:
+        row=dict(conn.execute('SELECT * FROM drawings WHERE id=?',(old['id'],)).fetchone())
+        path=row['official_file_path']
+        role='cad' if row['file_format'] in ('dwg','dxf') else ('countersign' if row['is_countersigned'] else 'pdf')
+        if not conn.execute('SELECT 1 FROM ledger_file_links WHERE record_id=? AND file_path=?',(record['id'],path)).fetchone():
+            evidence=metadata(row).get('recognition_evidence') or {}
+            conn.execute('INSERT INTO ledger_file_links(import_id,record_id,file_name,file_path,file_ext,file_role,is_countersigned,detected_drawing_no,extracted_material,material_variants_json) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                (part['import_id'],record['id'],Path(path).name,path,'.'+row['file_format'],role,row['is_countersigned'],str(values[2]),
+                 str(evidence.get('extracted_material') or ''),json.dumps(evidence.get('material_variants') or [],ensure_ascii=False)))
+    # 同一台账行的已入库成员共享图组，后续编辑仍按完整图组操作。
+    linked=[]
+    paths={r[0] for r in conn.execute('SELECT file_path FROM ledger_file_links WHERE record_id=?',(record['id'],))}
+    for r in conn.execute("SELECT * FROM drawings WHERE library_id=? AND admission_status='approved'",(rows[0]['library_id'],)):
+        if r['official_file_path'] in paths:
+            linked.append(dict(r))
+    if len(linked)>1:
+        if any(normalize_drawing_no(r['drawing_no'])!=normalize_drawing_no(str(values[2])) for r in linked):
+            raise ValueError('总账原关联文件的模具编号不一致，禁止自动合并图组')
+        AdmissionService._roles(linked)
+        ids=sorted(r['id'] for r in linked)
+        for row in linked:
+            group=metadata(row).get('admission_group') or {}
+            if any(did not in ids for did in group.get('member_ids',[])):
+                raise ValueError('原图组关联其他总账行，禁止部分合并')
+        group={'id':plan['id'],'member_ids':ids}
+        for row in linked:
+            meta=metadata(row);meta['admission_group']=group
+            conn.execute('UPDATE drawings SET metadata_json=?,version=version+1,updated_at=? WHERE id=?',
+                         (json.dumps(meta,ensure_ascii=False),now,row['id']))
+    LedgerEditorService._refresh_index(conn,record['id'])
+    conn.execute('UPDATE ledger_imports SET workbook_sha256=?,updated_at=? WHERE id=?',(part['after'],now,part['import_id']))
+    db._recompute_ledger_import_counts(conn,part['import_id'])
+
+
+def validate(db, plan, guard=None):
+    part = plan["ledger"]
+    imported = db.get_ledger_import(part["import_id"])
+    target = Path(part["target"])
+    if not imported or Path(imported["workbook_path"]).resolve() != target.resolve():
+        raise ValueError("恢复总账与导入来源不匹配")
+    if guard:
+        guard.assert_writable(target, operation="ledger_recovery")
+    base = target.parent / (".guoxuan-ledger-" + plan["id"])
+    if any(Path(part[k]).resolve() != (base / name).resolve()
+           for k, name in (("backup", "before.xls"), ("prepared", "prepared.xls"))):
+        raise ValueError("总账事务副本路径不匹配")
+    return target
+
+
+def install(plan, resources):
+    part = plan.get("ledger")
+    if not part:
+        return
+    target = Path(part["target"])
+    if sha256_file(target) != part["before"] or sha256_file(part["prepared"]) != part["after"]:
+        raise ValueError("总账或事务副本在提交前发生变化")
+    from core.admission import move_no_replace
+    # Windows 不能用 replace 覆盖仍持有防写句柄的目标。先保留旧文件再安装，
+    # 两步均有事前日志，恢复支持目标暂时不存在的中断点；全程不覆盖外来文件。
+    move_no_replace(target, Path(part["backup"]).parent / "displaced.xls")
+    move_no_replace(Path(part["prepared"]), target)
+    resources.enter_context(workbook_lock(target))
+    verify(plan)
+
+
+def verify(plan):
+    part = plan.get("ledger")
+    if part and sha256_file(part["target"]) != part["after"]:
+        raise ValueError("总账内容与已提交事务不匹配，需人工核对")
+
+
+def cleanup_finished(plan):
+    """只清理本次已结束事务的明确临时产物，不遍历或整理历史目录。"""
+    part = plan.get('ledger')
+    if not part or plan.get('state') not in {'committed','rolled_back'}:
+        return
+    target = Path(part['target']).resolve()
+    base = target.parent / ('.guoxuan-ledger-' + plan['id'])
+    if (Path(part['backup']).resolve() != base/'before.xls'
+            or Path(part['prepared']).resolve() != base/'prepared.xls'):
+        raise ValueError('临时文件目录不匹配，拒绝清理')
+    expected = part['after'] if plan['state']=='committed' else part['before']
+    if not target.is_file() or sha256_file(target) != expected:
+        return  # 外部修改不触碰；恢复或人工核对优先。
+    if not base.exists():
+        return
+    if base.is_symlink() or base.resolve() != base:
+        raise ValueError('临时目录已变化，拒绝清理')
+    allowed = {'before.xls':part['before'], 'displaced.xls':part['before'],
+               'prepared.xls':part['after'], 'uncommitted.xls':part['after'],
+               'restore.xls':part['before']}
+    for name,digest in allowed.items():
+        path=base/name
+        if path.is_file() and not path.is_symlink() and sha256_file(path)==digest:
+            path.unlink()
+    image=base/'section.png'
+    if image.is_file() and not image.is_symlink():
+        image.unlink()
+    if not any(base.iterdir()):
+        base.rmdir()
+
+
+def rollback(plan):
+    part = plan.get("ledger")
+    if not part:
+        return
+    target, backup = Path(part["target"]), Path(part["backup"])
+    from core.admission import move_no_replace
+    digest = sha256_file(target) if target.is_file() else None
+    if digest == part["before"]:
+        return
+    if digest not in (None, part["after"]) or sha256_file(backup) != part["before"]:
+        raise ValueError("总账已被外部修改或备份损坏，禁止覆盖，请人工核对")
+    if target.exists():
+        move_no_replace(target, backup.parent / "uncommitted.xls")
+    restore = backup.parent / "restore.xls"
+    shutil.copy2(backup, restore)
+    with restore.open("r+b") as stream:
+        os.fsync(stream.fileno())
+    move_no_replace(restore, target)
+    if sha256_file(target) != part["before"]:
+        raise OSError("总账回滚校验失败")

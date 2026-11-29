@@ -1,0 +1,58 @@
+{
+  "scope": "原截面+原尺寸标注进入Excel；DWG/PDF及扫描图",
+  "test_runs": {
+    "annotated_section_final_verify.xml": {
+      "tests": 98,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "section_editor_final_verify.xml": {
+      "tests": 25,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "section_cleanup_verify.xml": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "section_preview_delivery_verify.xml": {
+      "tests": 27,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "overlap": "测试组有重叠，不相加为独立用例总数",
+  "source_sha256": {
+    "modules/section_preview.py": "033a8650aded52d3a916f44ad50b15a84156d861fd555c3e711c55c2c163bcbb",
+    "modules/profile_dimensions.py": "66f29a7edee9dfee77fd15401463fa119d0fa2673b2a1de16202d89382d01563",
+    "modules/dxf_splitter.py": "8c58b36d6d8535be63552604cd94cdfaed8c7401ec17e700d4142233857fe48d",
+    "modules/dwg_splitter.py": "d2942c42c75ec5fd8ab3c3194002e0e8914ab95a3cef5ca753b22ee2aaec5a00",
+    "modules/pdf_splitter.py": "45fe7da0d36232b9d4bd1cfc41fce02c50ebea7e02d232caf94fc92b0b2902f4",
+    "modules/ledger_admission.py": "ac581a6b08f951422df93c0df42d2e00f0d449bca269e7e02f2d98e2d824e65a",
+    "core/ledger_editor.py": "76d8fad961d74a0a547c7f675a03982a7fc6a6ed3af1384a5f3c16a441040d71",
+    "core/rejected_cleanup.py": "e0301849c552e010faa1d79c526676b1fea45f15d9689585c65f5fcd2a9bc18c",
+    "tests/integration/test_section_preview.py": "f342df824e68ae04eb87e1d3a3fc005ea5a490a87ad3f434be2095992b1ebb8f",
+    "tests/unit/test_profile_dimensions.py": "a9ef854a9c511e2ef301e2bddd8a763716125dc5a316595702a192b429483e9d",
+    "tests/integration/test_rejected_cleanup.py": "69e022684343ea6bb27804c0b2b593e8a539db25048b497d522c7c24249bc878"
+  },
+  "native_autocad_sample": "C:\\Users\\Administrator\\Documents\\Codex\\2026-11-12\\v2-0-codex-python-windows-v2\\artifacts\\native-section-20261116-124533\\result.json",
+  "real_local_ocr_sample": "C:\\Users\\Administrator\\Documents\\Codex\\2026-11-12\\v2-0-codex-python-windows-v2\\artifacts\\scan-section-20261116-125028\\result.json",
+  "data_boundary": "AutoCAD仅处理新建合成DWG；Excel仅修改临时工作簿；没有批量读取或改写真实图纸、历史Excel及业务库。",
+  "limitations": [
+    "复杂块/开放轮廓/视口无法确认主体时留空",
+    "扫描图主体及标注箭头不明确时留空；尺寸要求两种分辨率OCR高置信一致并核实单位",
+    "多页归并图暂不自动选取其中一页作为截面",
+    "新处理图纸生成局部缓存；现有图库不批量重处理或覆盖旧截面图",
+    "XLS写入仍依赖本机Microsoft Excel；DWG原生局部渲染依赖现有AutoCAD能力"
+  ],
+  "not_run": [
+    "真实生产图纸批量验收",
+    "完整测试套件",
+    "V2局域网及安装包阶段"
+  ]
+}

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="6" time="87.628" timestamp="2026-11-21T10:23:41.500167+08:00" hostname="WIN-8U4GEJA5DT2"><testcase classname="tests.integration.test_ledger_editor" name="test_native_row_edit_append_and_database_failure_rollback" time="77.450"><failure message="assert False&#10; +  where False = confirm_and_save()&#10; +    where confirm_and_save = &lt;apps.desktop.views.review_page.ReviewPage(0x1bbb7428100) at 0x000001BBB87B7C80&gt;.confirm_and_save">tmp_path = WindowsPath('C:/Users/Administrator/AppData/Local/Temp/pytest-of-Administrator/pytest-647/test_native_row_edit_append_an0')
+isolated_workspace = WindowsPath('C:/Users/Administrator/AppData/Local/Temp/pytest-of-Administrator/pytest-647/test_native_row_edit_append_an0')
+ledger_save_confirmation = {'accepted': True, 'calls': [{'parent': &lt;PySide6.QtWidgets.QDialog(0x1bbe553a470) at 0x000001BBE6C38900&gt;, 'title': '保存..._native_row_edit_append_an0\\ledger.xls。', 'details': '材质：6060 → 6063-T6\n总宽（MM）：空 → 321\n图纸名称：界面修改名称 → 弹窗保留名称', ...}]}
+
+    def test_native_row_edit_append_and_database_failure_rollback(tmp_path,isolated_workspace,ledger_save_confirmation):
+        path=tmp_path/'ledger.xls';native_workbook(path)
+        db=DatabaseManager(tmp_path/'editor.db');db.initialize();lib=db.create_library('EDIT','编辑',str(tmp_path))
+        iid=db.save_ledger_import(library_id=lib,workbook_path=str(path),workbook_sha256=sha256_file(path),
+            drawing_dir_path=str(tmp_path),records=[{'sheet_name':'总账','row_index':2,'raw_drawing_no':'GX-001',
+            'normalized_drawing_no':'GX-001','material':'6063','raw_fields_json':json.dumps({'模具编号':'GX-001'})}],
+            images=[],unlinked_files=[])
+        with db.connect() as c:rid=c.execute('select id from ledger_records').fetchone()[0]
+        service=LedgerEditorService(db);state=service.load(record_id=rid);values=list(state['values'])
+        values[0]=9;values[1]='NEW';values[2]='NEW-002';values[3]='6061';values[5]=125.5;values[6]=50
+        values[7]=6000;values[8]='物料-01';values[9]='cad+pdf';values[10]='可用';values[11]='A区'
+        values[12]='兼容';values[13]='型材';values[14]='新备注'
+        service.save(state,values)
+        book=xlrd.open_workbook(str(path));sheet=book.sheet_by_name('总账')
+        assert sheet.cell_value(1,2)=='NEW-002' and sheet.cell_value(1,5)==125.5
+        assert sheet.cell_value(1,11)=='A区' and sheet.cell_value(4,16)==5
+        book.release_resources()
+        assert db.get_ledger_record_detail(rid)['material']=='6061'
+        state=service.load(record_id=rid);saved=path.read_bytes()
+        path.write_bytes(saved+b'EXTERNAL CHANGE')
+        with pytest.raises(ValueError,match='其他程序修改'):
+            service.save(state,list(state['values']))
+        path.write_bytes(saved)
+        import win32file,win32con
+        handle=win32file.CreateFile(str(path),win32con.GENERIC_READ|win32con.GENERIC_WRITE,
+            win32con.FILE_SHARE_READ,None,win32con.OPEN_EXISTING,0,None)
+        try:
+            with pytest.raises(Exception):service.save(state,list(state['values']))
+        finally:handle.Close()
+        assert path.read_bytes()==saved
+        state=service.load(record_id=rid);before=sha256_file(path);versions=state['record']['updated_at']
+        values=list(state['values']);values[3]='FAIL-MATERIAL'
+        original_commit=service._database_commit
+        service._database_commit=lambda *a: (_ for _ in ()).throw(RuntimeError('DB COMMIT failure'))
+        with pytest.raises(RuntimeError,match='DB COMMIT'):
+            service.save(state,values)
+        assert sha256_file(path)==before
+        assert db.get_ledger_record_detail(rid)['updated_at']==versions
+        service._database_commit=original_commit
+        original=tmp_path/'original.dwg';original.write_bytes(b'ORIGINAL')
+        official=tmp_path/'official.dwg';official.write_bytes(b'OFFICIAL')
+        did=db.add_drawing_record(library_id=lib,source_name='test',source_file_path=str(original),
+            source_sha256=sha256_file(original),derived_file_path=str(official),derived_sha256=sha256_file(official),
+            official_file_path=str(official),file_format='dwg',layout_or_page='Model',drawing_no='NEW-003',
+            drawing_title='旧名称',review_status='confirmed',admission_status='approved',
+            metadata_json=json.dumps({'recognition_evidence':{'extracted_material':'6063','material_variants':['6063']}}))
+        state=service.load(drawing_id=did);assert state['row'] is None
+        values=list(state['values']);values[0]=42;values[3]='6005';values[11]='B区'
+        result=service.save(state,values,title='新名称')
+        assert result['new_row'] and db.get_drawing(did)['admission_status']=='approved'
+        state=service.load(drawing_id=did);assert state['row'] and state['values'][0]==42
+        assert state['record']['matched_file_count']==1 and state['record']['match_status']=='已匹配'
+        assert state['record']['links'][0]['extracted_material']=='6063'
+        values=list(state['values']);values[14]='再次编辑'
+        service.save(state,values,title='再改名称')
+        assert service.load(drawing_id=did)['row']==state['row']
+        assert original.read_bytes()==b'ORIGINAL' and official.read_bytes()==b'OFFICIAL'
+        from apps.desktop.main import create_application
+        app,win,ctx=create_application(project_root=isolated_workspace,db_path=db.db_path,
+            sandbox_dir=isolated_workspace/'sandbox',skip_first_run_dialog=True,argv=['official-editor'])
+        try:
+            win.show();win.navigate_to('review')
+            page=win.review_page;page.set_batch_scope('',target_drawing_id=did,status_filter='all')
+            wait_review_ready(page, app=app)
+            from modules.ledger_admission import append_native_xls
+            external=list(state['values']);external[3]='6061'
+            append_native_xls(path,external,edit_sheet='总账',edit_row=state['row'],edit_columns={3})
+            # 外部修改 Excel 后，审核页哈希已过期；按守卫提示重新读取，并让材质控件反映重开后的外部值。
+            page.refresh(preferred_drawing_id=did)
+            wait_review_ready(page, app=app)
+            page.material_edit.setText('6061')
+            page.drawing_title_edit.setText('界面修改名称')
+            assert page.confirm_and_save()
+            assert pump_until(lambda: db.get_drawing(did)['drawing_title']=='界面修改名称', timeout=20.0, app=app)
+            assert db.get_drawing(did)['drawing_title']=='界面修改名称'
+            assert json.loads(db.get_drawing(did)['metadata_json'])['manual_confirmed_material']=='6061'
+            external[3]='6060'
+            append_native_xls(path,external,edit_sheet='总账',edit_row=state['row'],edit_columns={3})
+            page.drawing_title_edit.setText('弹窗保留名称');page.material_edit.setText('6063-T6')
+            assert not page.confirm_and_save()
+            assert page.material_edit.text()=='6063-T6'
+            from PySide6.QtCore import QTimer
+            from PySide6.QtWidgets import QApplication,QFormLayout,QDialogButtonBox
+            from apps.desktop.views.ledger_editor import edit_information
+            checked={}
+            pending_state=LedgerEditorService(ctx.db).load(drawing_id=did)
+            overrides={'title':'弹窗保留名称','fields':{3:'6063-T6'},'versions':pending_state['versions']}
+            def confirm_modal(dialog):
+                try:
+                    form=dialog.findChild(QFormLayout)
+                    fields={form.itemAt(i,QFormLayout.LabelRole).widget().text():form.itemAt(i,QFormLayout.FieldRole).widget()
+                            for i in range(form.rowCount())}
+                    checked['title']=fields['图纸名称'].text();checked['material']=fields['材质'].text()
+                    fields['总宽（MM）'].setText('321')
+                    dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Save).click()
+                except Exception as exc:
+                    checked['error']=str(exc);dialog.reject()
+            QTimer.singleShot(30, lambda: edit_information(ctx, page, drawing_id=did, overrides=overrides))
+            act_on_modal(app, confirm_modal)
+            assert 'error' not in checked and checked=={'title':'弹窗保留名称','material':'6063-T6'}
+            assert len(ledger_save_confirmation['calls']) == 1
+            confirmation = ledger_save_confirmation['calls'][0]
+            assert confirmation['title'] == '保存前核对字段差异'
+            assert confirmation['execute_text'] == '确认保存'
+            assert str(path) in confirmation['summary']
+            assert all(field in confirmation['details'] for field in ('图纸名称', '材质', '总宽（MM）'))
+            assert '321' in confirmation['details']
+            assert db.get_drawing(did)['drawing_title']=='弹窗保留名称'
+            book_read=xlrd.open_workbook(str(path))
+            assert book_read.sheet_by_name('总账').cell_value(state['row']-1,3)=='6063-T6'
+            assert book_read.sheet_by_name('总账').cell_value(state['row']-1,14)=='再次编辑'
+            book_read.release_resources()
+            assert db.get_drawing(did)['official_file_path']==str(official)
+            # 模态框保存改了图纸版本，审核页缓存的 group versions 已过期；
+            # 必须重新 refresh 让页面读取最新版本快照，否则字段读取会因版本不符失败、ready 恒为 False。
+            page.refresh(preferred_drawing_id=did)
+            assert wait_review_ready(page, app=app)
+            page.drawing_no_edit.setText('NEW-004')
+&gt;           assert page.confirm_and_save()
+E           assert False
+E            +  where False = confirm_and_save()
+E            +    where confirm_and_save = &lt;apps.desktop.views.review_page.ReviewPage(0x1bbb7428100) at 0x000001BBB87B7C80&gt;.confirm_and_save
+
+tests\integration\test_ledger_editor.py:178: AssertionError</failure></testcase><testcase classname="tests.integration.test_ledger_editor" name="test_blocked_information_is_draft_and_never_admitted" time="0.152" /><testcase classname="tests.integration.test_ledger_editor" name="test_ledger_edit_process_interruption_recovers[False]" time="0.685" /><testcase classname="tests.integration.test_ledger_editor" name="test_ledger_edit_process_interruption_recovers[True]" time="1.653" /><testcase classname="tests.integration.test_ledger_editor" name="test_review_blocked_name_and_material_have_explicit_draft_save[cancel-difference-confirmation]" time="2.847" /><testcase classname="tests.integration.test_ledger_editor" name="test_review_blocked_name_and_material_have_explicit_draft_save[accept-difference-confirmation]" time="4.066" /></testsuite></testsuites>

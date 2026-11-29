@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="1.677" timestamp="2026-11-21T10:04:20.405489+08:00" hostname="WIN-8U4GEJA5DT2"><testcase classname="tests.unit.test_round3_inventory_excel_audit" name="test_identity_filters_standards_alloys_and_bare_project_prefix" time="0.012"><failure message="AssertionError: assert '6061-T6' == 'AL6061-T6'&#10;  &#10;  - AL6061-T6&#10;  ? --&#10;  + 6061-T6">tests\unit\test_round3_inventory_excel_audit.py:240: in test_identity_filters_standards_alloys_and_bare_project_prefix
+    assert dec.evidence["extracted_material"] == "AL6061-T6"
+E   AssertionError: assert '6061-T6' == 'AL6061-T6'
+E     
+E     - AL6061-T6
+E     ? --
+E     + 6061-T6</failure></testcase></testsuite></testsuites>

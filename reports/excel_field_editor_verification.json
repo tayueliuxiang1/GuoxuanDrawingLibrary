@@ -1,0 +1,45 @@
+{
+  "scope": "当前XLS总账界面编辑与审核名称/材质修复",
+  "tests": {
+    "tests": 63,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "junit": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\.governance_runs\\ledger_editor_final_verify.xml",
+  "junit_sha256": "eabc77833f71cb8e8e9796a8a06c9e81539a59c78471301ae661946a87dbd3c3",
+  "source_sha256": {
+    "core/ledger_editor.py": "49d0c9bd5d5651b70ae3ebdef88615b9819675309c4f9b33dad6e8a0f1b4bfd7",
+    "core/admission.py": "248c9f688f952ce68c3852604c4cbb3f7d819ac73ce54c129a96f1d26efce40e",
+    "modules/ledger_admission.py": "cfbe08e88ee87fae8b66de8abfd13eb95adc0ebbcb79598ba0431fec8bca4b3e",
+    "apps/desktop/views/ledger_editor.py": "9efb5f3976921f1d25d36fde73ce1b0ecae27c5de38f4e50c439f75610d8fa5b",
+    "apps/desktop/views/review_page.py": "52b7c2ac72d57da078c990076720c47ca04d5d3c66aa6808f5cfe142b845a0e8",
+    "apps/desktop/views/query_page.py": "098484f769e051f9c7490c2bd31f85c2bf8bcbe71f143119ab7ffde16e2f5ee0",
+    "apps/desktop/views/ledger_page.py": "82f02f154fa23c81597a85ebe9446afc8481c18dc2aaad90fcc88445b625e62e",
+    "tests/integration/test_ledger_editor.py": "f592c341b510f74d53ac4f06234ccf5e4ad6c90033fb8c805407ff2212cc5d8a",
+    "tests/integration/test_ledger_editor_boundaries.py": "70ede4a49a4aed07bf568c8949ac4f9397c1c8052a8807ca9a6f13828ed2b1d3"
+  },
+  "actual_workbook_copy_verification": {
+    "original_sha256_before": "1c0e285f8f6389247006746a834c535cc2ca7feefcdbf36ecc275abe281aa43b",
+    "copy": "C:\\Users\\Administrator\\Documents\\Codex\\2026-11-12\\v2-0-codex-python-windows-v2\\artifacts\\field-edit-copy-20261116-083608\\copy-only.xls",
+    "sheet": "Sheet1",
+    "row": 3,
+    "receipt": {
+      "sheet": "Sheet1",
+      "row": 3,
+      "mould_number": "JA-DT1910-01",
+      "seq_no": 1.0
+    },
+    "status": "PASS",
+    "original_sha256_after": "1c0e285f8f6389247006746a834c535cc2ca7feefcdbf36ecc275abe281aa43b"
+  },
+  "original_business_files": "本轮仅在真实总账上只读定位和制作副本；全部写入、故障及GUI测试使用临时SQLite和工作簿副本。",
+  "not_run": [
+    "完整历史数据集扫描或重处理",
+    "完整测试套件",
+    "AutoCAD实图出图",
+    "V2局域网与安装部署"
+  ],
+  "compatibility": "当前编辑支持Windows Microsoft Excel COM及XLS原总账；其他Excel格式不静默改写。",
+  "governance": "没有修改治理配置、schema或基准；本报告是限定功能验证，不代表全项目治理门禁或全部设计验收通过。"
+}

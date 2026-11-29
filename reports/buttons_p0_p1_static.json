@@ -1,0 +1,24 @@
+{
+  "scope": "P0/P1 buttons only; P2 deferred",
+  "verification": "STATIC ONLY",
+  "syntax_files": 14,
+  "runtime_tests": "NOT RUN per user request",
+  "app_started": false,
+  "production_data_modified": false,
+  "source_sha256": {
+    "apps/desktop/views/workflow_actions.py": "92bf69390ff9cc7dbe22c6e2567e312e307f6664366425a7a96e9d4cf2d6fbe5",
+    "apps/desktop/views/review_page.py": "43c7480d56a29864c1ac8d36d9341db558072de36e029f54b67dac8dc70da01a",
+    "apps/desktop/views/import_page.py": "c305fd540270546ae1bd6af697688eb09c620870d07c3232bc9bae968f2b4064",
+    "apps/desktop/views/dashboard_page.py": "3fbce7f9f27d981607593c75472b5089775064eddf8328c0dbbf3fb144c5b7db",
+    "apps/desktop/views/rejected_cleanup.py": "ac3f4c518b3e883ae18898e7d5ac48013e48ad81c57d4c572ed442d33adc7a48",
+    "apps/desktop/views/query_page.py": "dddf03ea0cd36f0318a7f5a7f12d54713e4a8a9d4f9e1156f226522ae26fbd58",
+    "apps/desktop/views/libraries_page.py": "42940bb925410d68324e0e4b16d0f3810b320f947c938e2a7827161f5458e98e",
+    "apps/desktop/views/settings_page.py": "86adc50821715d5b5ecafd738a08f28fa14ee215411bd672ade39ecfc8ebef47",
+    "apps/desktop/views/governance_page.py": "9b2920cb9e22d90b36da0837923fc6c22b5acd84281a9d5300852cae4fd3cafc",
+    "apps/desktop/views/main_window.py": "ffafc2b175ccf6f554b76a42019cf4aad4e5063f08c9fa469a55c2f0e16d6f54",
+    "apps/desktop/views/ledger_editor.py": "956a500956273425f13bc06732d653b3fd942d2ea55d30d5cf96b3dc7734e6da",
+    "modules/drawing_organizer.py": "fb6c62770f914b0546c4d84d43c478de1c7349c9b6a3a3203409d63f997bae3a",
+    "core/database.py": "9d49f9e89e7b954017dfc7a944683128cfb5c42d5956f49d9adaf9825498178a",
+    "core/rejected_cleanup.py": "f354f601819697f5494101144eaa6f43a57e7c715f568b4b29aef66db5870025"
+  }
+}

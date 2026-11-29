@@ -1,0 +1,55 @@
+{
+  "cleanup": {
+    "records": 470,
+    "files": 1461,
+    "remaining_records": 20,
+    "originals_unchanged": 77,
+    "backup": "C:\\Users\\Administrator\\Documents\\Codex\\2026-11-12\\v2-0-codex-python-windows-v2\\artifacts\\cleanup-agt_59ca7484d059-163107"
+  },
+  "tests": {
+    "final_business_verify.xml": {
+      "tests": 112,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "final_admission_history_verify.xml": {
+      "tests": 73,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "final_safety_pipeline_verify.xml": {
+      "tests": 19,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "current_other_features_verify.xml": {
+      "tests": 30,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "source_sha256": {
+    "core/admission.py": "5a4568f1ef9000941a31ef6a05fda9104bfaf90482f03c2f64ea2e5547e76ce7",
+    "core/rejected_cleanup.py": "3cd932ae94e3a9925fdfffc79dbac2866a25eed7b276f3b71b7319de9fad4c8b",
+    "core/agent/broker.py": "77131ba6fcba582d6088b59062bc09bfedde08298128b28f568df6b09bfcd137",
+    "core/agent/contracts.py": "2595763ece40931a9dd50eec1decfd2ced5e3e933562b8999313af82ee418eff",
+    "modules/profile_dimensions.py": "e15135d36d685260cb962ff80fbf546e0d42ed896f7e8770ce1e31333c4e31df",
+    "modules/ledger_admission.py": "1428c3b8732c08bdb17894924f0ad8775fdeef7c0f14bc5c2f2c941c67e88453",
+    "modules/void_detector.py": "2b5d36b5d6530991455f588d6ef5b4a32ec4e87537ca419aa2a91a10b5c760a2",
+    "tests/integration/test_rejected_cleanup.py": "ab5d8bb13564a52b7d4ed046c3d49f501c5df00e20ecef21ff38eeea6c4e1aa9",
+    "tests/integration/test_stage1_local_first_agent.py": "12ebbb1f646900a154563d7db2a64dba8e6e9bca57d33bc3615c38824664a678",
+    "tests/integration/test_ledger_admission.py": "1e6ad4fe322aad37878e4a0a0e0ce6d4de479e9fa7745c0c8e2c2bee7ce87adc",
+    "tests/unit/test_profile_dimensions.py": "81ea01181d170b406b8d575077293ed487e05608dae3241d72d584d607538eb4"
+  },
+  "original_excel_unchanged": true,
+  "not_run": [
+    "AutoCAD真实DWG拆分及原生PNG出图",
+    "真实图库全量重处理",
+    "V2局域网与安装部署验收"
+  ],
+  "governance": "未改治理策略、schema、基准；正式数据库清理是用户明确授权的数据维护，旧治理基准不可作为本次通过证明。"
+}

@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-16",
+  "risk_level": "L3",
+  "source_sha256": {
+    "core/drawing_rename.py": "9599433e3f760ac2923d79140ccb135ad55e8af5a6f6283e4165da13a0ae43ab",
+    "core/ledger_editor.py": "d9ed5f068be76a8a2d9fbc65d3214acb001fc2434cdc7f743f7291a805c8450d",
+    "core/admission.py": "0be6fd6f386cfe06f668ab5f997dfdbb4ea4d85d09d99717a2421bc016b34e5a",
+    "core/agent/reviewer.py": "6517d7530de83a1445273c6232a0c60e03f58eb7e9c30ce6107658195bd49d51",
+    "modules/drawing_identity.py": "9f772b7fb4620df994b91a413a1a2de98b696c59d89ecc8d9f5ec5eed85c2094",
+    "modules/profile_dimensions.py": "e780339d332d5bf3be894965df4b374aa8d383546c5f127701ebc370e26ebff7",
+    "modules/review_metadata.py": "4696483c8d440736b051de90dadde924e8e8d07216237dc71947813d8195262f",
+    "modules/ledger_admission.py": "00a49978a1a395a2327e8b39fe80f84fafb98269d2c4c0a774f91bbb1fa63c4f",
+    "apps/desktop/views/review_page.py": "c14453160ca507433d26a099e53379097b191f5cad963efd499dacbbc1a11797"
+  },
+  "verification": [
+    {
+      "junit": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\.governance_runs\\single_file_fields_delivery.xml",
+      "sha256": "7c0c3ec492fc7e921a5b4fdd0aec17797133db5af234bab4fb55826f54d31fbb",
+      "tests": 77,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "junit": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\.governance_runs\\single_file_fields_s2_delivery.xml",
+      "sha256": "979db003280f209be9c14cd4245ee7245fe6df38a544869e9fddf5dacff89edb",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "production_writes": false,
+  "full_suite": "NOT RUN",
+  "governance_preflight": "NOT COMPLETED: PermissionError while reading workspace files; baseline not updated",
+  "read_only_example": {
+    "drawing_no": "CN2306-05",
+    "title": "中间模组梁",
+    "material": "DP780",
+    "horizontal_maximum": 27,
+    "vertical_maximum": 76,
+    "insunits": 1,
+    "measurement": 1,
+    "width_mm": null,
+    "height_mm": null
+  }
+}

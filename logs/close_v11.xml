@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="36.409" timestamp="2026-11-21T11:24:44.620198+08:00" hostname="WIN-8U4GEJA5DT2"><testcase classname="tests.integration.test_v11_review_admission_flow" name="test_v11_end_to_end_admission_gate_pending_official_void_and_failed" time="21.991"><failure message="AssertionError: assert '' == 'GX-FAIL-SHOULD-NOT-SAVE'&#10;  &#10;  - GX-FAIL-SHOULD-NOT-SAVE">tests\integration\test_v11_review_admission_flow.py:352: in test_v11_end_to_end_admission_gate_pending_official_void_and_failed
+    assert win.review_page.drawing_no_edit.text() == "GX-FAIL-SHOULD-NOT-SAVE"
+E   AssertionError: assert '' == 'GX-FAIL-SHOULD-NOT-SAVE'
+E     
+E     - GX-FAIL-SHOULD-NOT-SAVE</failure></testcase><testcase classname="tests.integration.test_v11_review_admission_flow" name="test_v11_atomic_rollback_and_no_duplicate_official_records" time="12.029" /></testsuite></testsuites>

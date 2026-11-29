@@ -1,0 +1,28 @@
+{
+  "verification_mode": "STATIC ONLY",
+  "syntax": {
+    "status": "PASS",
+    "files": 15
+  },
+  "runtime_tests": "NOT RUN per user request",
+  "application_started": false,
+  "business_data_modified": false,
+  "old_test_results": "STALE for modified sources; not reused",
+  "source_sha256": {
+    "modules/drawing_file_role.py": "505ecaba8a4192e9b527d7248a7425099d20ce247d96329a22a2674f0ef71bee",
+    "core/agent/broker.py": "e75f6daa1601ca426d1af69dde43795b140bd7c08ffad924f665d411e2290718",
+    "modules/split_exporter.py": "f58d34fc8ebad3fbfeac7807e67b423dc6e281a4edf9e89a5fcc8686d5bf7d32",
+    "core/agent/reviewer.py": "b8cd8d8ad922d279a83e0a5823725aaf38493cdaa3e1298e6b64f94777221fb4",
+    "modules/ledger_admission.py": "168e5c6fa61d8e61d8e9d253727bb96c4ff73c31449646c1ca8bb414c6e42af2",
+    "core/ledger_editor.py": "19093ec6f9cd10f023d7e69bf654040b8b4c34b23fcdabce1f2a9109c030554f",
+    "core/database.py": "31ba2b65f07b2e983e2d51337c2d1d90936269686fa1e776cf4eab47a24c0013",
+    "apps/desktop/views/preview_image.py": "d044a28a4f6f10702640de2490dd9eeff21ec05d0e27bada256cc589e75b2e79",
+    "apps/desktop/views/query_page.py": "a64690a6b47337f4b16cd0844e6067cbde37903731e8385ef9ba1ec6f475b059",
+    "apps/desktop/views/review_page.py": "3aeb9f7840ac835a70ae6e0d257d49f1e01a26c1546c04476d3167b9ac128201",
+    "modules/dwg_splitter.py": "5d1f166491c62b4ac999171bf69081965dd29b18ec4b93e5dcd09db291644ff1",
+    "modules/dxf_splitter.py": "8e9642d211ab517ba9aceb27ac3f7200e11581c03dac90cad05c7fbd805f2b0f",
+    "modules/pdf_splitter.py": "3daf866d59577c15384bd7919eab154f70cb5d25c55e9bfbfe25c176bb2837e4",
+    "modules/pdf_orientation.py": "d9c9de7832c86ad3cb981fa9eb46c5980344a8e2fdade8aee3b3deebae2aa507",
+    "apps/desktop/views/ledger_editor.py": "2c3fa298ed60a60ffa6dd60f00d98ba01bced99a7de45510dff56c70cbb6fc8f"
+  }
+}

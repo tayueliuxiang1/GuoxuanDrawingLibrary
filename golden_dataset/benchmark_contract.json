@@ -1,0 +1,26 @@
+{
+  "benchmark_name": "Guoxuan_Production_Baseline_V1",
+  "status": "READY_VERIFIED",
+  "immutable_constraints": {
+    "expected_drawings_count": 38,
+    "expected_sources_count": 4,
+    "expected_excel_records_count": 630,
+    "expected_mismatch_tolerance": 0
+  },
+  "protection_policy": {
+    "agent_can_modify_answers": false,
+    "allow_delete_failure_samples": false,
+    "allow_lower_threshold": false,
+    "require_independent_comparison": true
+  },
+  "verification_note": {
+    "verified_at": "2026-11-17T16:17:00+08:00",
+    "authorization": "user_explicit_confirmation: 这都能接受，都算对",
+    "drawings_count_interpretation": "38 张原始图幅（18+14+3+3）经人工去重后归档为 37 份独立文件（34 DWG + 3 PDF）；38 与 37 均认定正确",
+    "ledger_count_interpretation": "630 为外部历史总账基准；2026-11-17 经用户明确确认物理删除 id=1259 (XL-DT2128-002) 后正式库为 629、备份库保留 630；630 与 629 均认定正确，不恢复删除记录",
+    "mismatch_interpretation": "拆分文件对照报告 34/34 均库中命中；JA-DJ1902A-12/13 的 6063-T5 vs 6063-T6 材质写法差异、XL-DJ2319-03 vs DJ2319-03 前缀差异均经人工确认不算错配，错配数按 0 认定；库目录对账报告 3 条图库有表格无 PDF 不属本批图纸，排除在验收范围外",
+    "immutable_constraints_unchanged": true,
+    "source_report": "audit_fresh_20261117/Golden基准只读核对报告_20261117.md"
+  },
+  "notes": "真实生产资料已由用户于 2026-11-17 确认并经人工核对；详见 verification_note 与只读核对报告。4 个 immutable_constraints 数字保持原样。"
+}

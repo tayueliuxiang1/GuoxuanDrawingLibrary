@@ -1,0 +1,41 @@
+{
+  "scope": "仅今后PDF拆分导出方向",
+  "rules": "以图号/标题栏阅读方向旋转整个派生页面，源PDF不改，保留矢量；预览及ROI同步。",
+  "tests": {
+    "pdf_orientation_delivery_verify.xml": {
+      "tests": 27,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "pdf_orientation_contract_verify.xml": {
+      "tests": 24,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "pdf_orientation_review_verify.xml": {
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "overlap": "各组有重复，不相加作为独立用例数",
+  "source_sha256": {
+    "modules/pdf_orientation.py": "9adb37cc5595d5c8f3fa34e9473bb3e48fd81bf1581ba68100f00c0f32584c95",
+    "modules/pdf_splitter.py": "f281a4503f24ca40bc8d8218f1bf21211a5642767b84dda4b864d291ceceef2f",
+    "apps/desktop/views/review_page.py": "5470e528ee004f125dfb26731e19779985a186a30fc699c15d606d75cc7ff24c",
+    "tests/integration/test_pdf_output_orientation.py": "b90074146fbc714a2e7e6a23432ebc40f8acb0aeebb60204dbe8baed568d34d7",
+    "tests/integration/test_m3_pdf_ocr_and_gui.py": "7494f5856fb4f678aecd56d0b7eeba23fb1902e486e069515171579360581999"
+  },
+  "example": "C:\\Users\\Administrator\\Documents\\Codex\\2026-11-12\\v2-0-codex-python-windows-v2\\artifacts\\pdf-orientation-20261116-132152",
+  "not_run": [
+    "旧导出文件批量处理",
+    "真实图纸数据集扫描",
+    "完整测试套件",
+    "现有DK2406真实样本性能测试"
+  ],
+  "limitations": "需有明确图号文字方向或高可信标题栏OCR；模糊、缺证据或方向冲突则保留并标记待核对。",
+  "original_data": "全部验证使用临时合成PDF；没有写入真实图纸、业务库、总账或旧导出文件。"
+}

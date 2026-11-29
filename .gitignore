@@ -1,0 +1,60 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 运行时数据与本地敏感配置
+logs/*.log
+logs/*.jsonl
+database/*.db
+database/*.db-wal
+database/*.db-shm
+backups/*
+!backups/README.md
+sandbox/tmp/
+sandbox/experiments/*
+!sandbox/experiments/.gitkeep
+.env
+config/local_settings.yaml
+
+# 原始资料与黄金数据集大文件（仅保留说明与契约，实际生产资料不入 Git 源码库）
+original_dataset/*
+!original_dataset/README.md
+golden_dataset/*
+!golden_dataset/README.md
+!golden_dataset/benchmark_contract.json
+
+# 开发治理临时运行日志与产物（保留基线清单 governance/baseline_state.json）
+.governance_runs/
+
+# 运行时沙箱、测试产物（源码库只保留代码与文档，不保留执行产物）
+sandbox/*
+!sandbox/.gitkeep
+!sandbox/experiments/
+!sandbox/experiments/.gitkeep
+ErrorReports/*
+audit/*.jsonl
+
+# 打包产物（安装包本体通过独立渠道分发，不入源码库）
+dist/
+build/
+installer/
+
+# 数据库衍生运行产物（保留 README.md 与 schema.sql）
+database/*.db.*
+database/*.db-*
+database/*-journal/
+database/*.db.section-cache/
+database/*.db.admission-journal/
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak

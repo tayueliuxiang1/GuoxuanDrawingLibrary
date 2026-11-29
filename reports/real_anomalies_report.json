@@ -1,0 +1,386 @@
+{
+  "total_anomaly_categories": 8,
+  "benchmark_discrepancies": {
+    "expected_sources": 4,
+    "actual_raw_source_drawings": 4,
+    "sources_match_expected": true,
+    "expected_drawings": 38,
+    "actual_golden_split_drawings": 37,
+    "raw_frames_in_sources_note": "原始 4 个来源内部合计有 38 个图幅（CN2337型材图 18 个含 2 个 CN2337-09 + DJ2015型材 14 个 + Drawing1 3 个 + DK2406 3 个），因 CN2337-09 重复并按用户要求删除主排布区版本，golden_dataset 最终拆分图纸文件为 37 个（34 DWG + 3 PDF）。",
+    "expected_excel_records": 630,
+    "actual_original_excel_rows": "需由 excel_catalog 解析确认（实盘模板含 0 条数据行，仅 12 行空白模板）",
+    "actual_golden_excel_rows": "需由 excel_catalog 解析确认（已填充 34 条记录；另对照报告引用了外部 ~630 行主台账库中行号，最大行号 628）",
+    "benchmark_contract_status": "AWAITING_REAL_DATASET_IMPORT"
+  },
+  "source_and_drawing_anomalies": {
+    "duplicate_drawing_nos_in_source": [
+      {
+        "drawing_no": "CN2337-09",
+        "occurrences_in_source": 2,
+        "source_file": "original_dataset/CN2337型材图.dwg",
+        "locations": [
+          "ModelSpace#Frame13[3345,-231,3444,-161]",
+          "ModelSpace#Frame18[3537,-460,3636,-390]"
+        ],
+        "detail": "CN2337型材图.dwg 同时在主排布区与新增区存在 2 张不同几何/位置的 CN2337-09 图纸，Golden 结果已按人工要求保留新增区版本并删除主排布区重复图。"
+      }
+    ],
+    "internal_drawing_no_missing_files": [
+      {
+        "relative_path": "golden_dataset/拆分结果/DJ2332前横梁型材.dwg",
+        "filename": "DJ2332前横梁型材.dwg",
+        "filename_code": "DJ2332前横梁型材",
+        "internal_title": "DJ2332前横梁型材",
+        "internal_candidates": [],
+        "reason": "图纸内部图号栏为空或无法唯一确定，需结合图名/轮廓尺寸/人工核实"
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/DJ2332后侧吊耳右型材.dwg",
+        "filename": "DJ2332后侧吊耳右型材.dwg",
+        "filename_code": "DJ2332后侧吊耳右型材",
+        "internal_title": "DJ2332后侧吊耳右型材",
+        "internal_candidates": [],
+        "reason": "图纸内部图号栏为空或无法唯一确定，需结合图名/轮廓尺寸/人工核实"
+      },
+      {
+        "relative_path": "golden_dataset/拆分结果/DJ2332后侧吊耳左型材.dwg",
+        "filename": "DJ2332后侧吊耳左型材.dwg",
+        "filename_code": "DJ2332后侧吊耳左型材",
+        "internal_title": "DJ2332后侧吊耳左型材",
+        "internal_candidates": [],
+        "reason": "图纸内部图号栏为空或无法唯一确定，需结合图名/轮廓尺寸/人工核实"
+      }
+    ],
+    "frameless_multi_part_source": {
+      "source_file": "original_dataset/Drawing1.dwg",
+      "clusters_detected": [
+        {
+          "unit_id": "u_735c00a16f",
+          "original_filename": "Drawing1.dwg",
+          "split_location": "ModelSpace#FramelessCluster1[2035,1727,2596,2067]",
+          "file_format": "dwg",
+          "confirmed_drawing_no": "",
+          "top_candidate_no": "XL-DJ2319-02",
+          "drawing_title": "左边框型材",
+          "material": "6061-T6",
+          "confidence": 0.82,
+          "review_status": "pending_review",
+          "anomaly_flags": [
+            "frameless"
+          ],
+          "integrity_ok": true,
+          "matched_golden_code": true,
+          "intentional_empty_code_by_title": false,
+          "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_735c00a16f_XL-DJ2319-02.dwg",
+          "candidates_count": 1
+        },
+        {
+          "unit_id": "u_c2c3d333cb",
+          "original_filename": "Drawing1.dwg",
+          "split_location": "ModelSpace#FramelessCluster2[2742,1753,3024,1961]",
+          "file_format": "dwg",
+          "confirmed_drawing_no": "",
+          "top_candidate_no": "XL-DJ2319-03",
+          "drawing_title": "右边框型材",
+          "material": "6061-T6",
+          "confidence": 0.82,
+          "review_status": "pending_review",
+          "anomaly_flags": [
+            "frameless"
+          ],
+          "integrity_ok": true,
+          "matched_golden_code": true,
+          "intentional_empty_code_by_title": false,
+          "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_c2c3d333cb_XL-DJ2319-03.dwg",
+          "candidates_count": 1
+        },
+        {
+          "unit_id": "u_44f2b028c2",
+          "original_filename": "Drawing1.dwg",
+          "split_location": "ModelSpace#FramelessCluster3[1678,1729,1961,1937]",
+          "file_format": "dwg",
+          "confirmed_drawing_no": "",
+          "top_candidate_no": "DJ2319-01",
+          "drawing_title": "前边框型材",
+          "material": "6061-T6",
+          "confidence": 0.82,
+          "review_status": "pending_review",
+          "anomaly_flags": [
+            "frameless"
+          ],
+          "integrity_ok": true,
+          "matched_golden_code": true,
+          "intentional_empty_code_by_title": false,
+          "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_44f2b028c2_DJ2319-01.dwg",
+          "candidates_count": 1
+        }
+      ],
+      "policy_note": "无标准外图框且已拆分为 3 个独立区域，依规则全部保持 pending_review 待人工复核边界。"
+    },
+    "rotated_scanned_signed_pdf": {
+      "source_file": "original_dataset/DK2406其他型材会签图纸.pdf",
+      "pages": [
+        {
+          "unit_id": "u_94c399cbe1",
+          "original_filename": "DK2406其他型材会签图纸.pdf",
+          "split_location": "PDF:P1",
+          "file_format": "pdf",
+          "confirmed_drawing_no": "",
+          "top_candidate_no": "DK2406-01",
+          "drawing_title": "底板型材",
+          "material": "AL6061-T6",
+          "confidence": 0.58,
+          "review_status": "pending_review",
+          "anomaly_flags": [
+            "low_confidence"
+          ],
+          "integrity_ok": true,
+          "matched_golden_code": true,
+          "intentional_empty_code_by_title": false,
+          "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_94c399cbe1_DK2406-01.pdf",
+          "candidates_count": 2
+        },
+        {
+          "unit_id": "u_bc0452aa40",
+          "original_filename": "DK2406其他型材会签图纸.pdf",
+          "split_location": "PDF:P2",
+          "file_format": "pdf",
+          "confirmed_drawing_no": "",
+          "top_candidate_no": "DK2406-03",
+          "drawing_title": "前模组型材",
+          "material": "AL6061-T6",
+          "confidence": 0.58,
+          "review_status": "pending_review",
+          "anomaly_flags": [
+            "low_confidence"
+          ],
+          "integrity_ok": true,
+          "matched_golden_code": true,
+          "intentional_empty_code_by_title": false,
+          "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_bc0452aa40_DK2406-03.pdf",
+          "candidates_count": 2
+        },
+        {
+          "unit_id": "u_b30043a05b",
+          "original_filename": "DK2406其他型材会签图纸.pdf",
+          "split_location": "PDF:P3",
+          "file_format": "pdf",
+          "confirmed_drawing_no": "",
+          "top_candidate_no": "DK2406-02",
+          "drawing_title": "前面板型材",
+          "material": "AL6061-T6",
+          "confidence": 0.58,
+          "review_status": "pending_review",
+          "anomaly_flags": [
+            "low_confidence"
+          ],
+          "integrity_ok": true,
+          "matched_golden_code": true,
+          "intentional_empty_code_by_title": false,
+          "output_file_path": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\sandbox\\r3_baseline\\pipeline_sandbox\\runs\\task_7f1a56749c93\\pending\\u_b30043a05b_DK2406-02.pdf",
+          "candidates_count": 2
+        }
+      ],
+      "policy_note": "纯光栅扫描件且图面旋转90度+红章/手写会签，虽由全页 RapidOCR 100% 匹配 DK2406-01~03，仍保守保持 pending_review。"
+    }
+  },
+  "three_way_audit_anomalies": {
+    "orphan_files_in_golden_filled_excel": [
+      {
+        "drawing_no": "DJ2319-01",
+        "files": [
+          {
+            "relative_path": "golden_dataset/DJ2319拆分/DJ2319-01.dwg",
+            "filename": "DJ2319-01.dwg",
+            "format": "DWG",
+            "source_group": "source_4_Drawing1_DJ2319"
+          }
+        ]
+      },
+      {
+        "drawing_no": "XL-DJ2319-02",
+        "files": [
+          {
+            "relative_path": "golden_dataset/DJ2319拆分/XL-DJ2319-02.dwg",
+            "filename": "XL-DJ2319-02.dwg",
+            "format": "DWG",
+            "source_group": "source_4_Drawing1_DJ2319"
+          }
+        ]
+      },
+      {
+        "drawing_no": "XL-DJ2319-03",
+        "files": [
+          {
+            "relative_path": "golden_dataset/DJ2319拆分/XL-DJ2319-03.dwg",
+            "filename": "XL-DJ2319-03.dwg",
+            "format": "DWG",
+            "source_group": "source_4_Drawing1_DJ2319"
+          }
+        ]
+      }
+    ],
+    "excel_content_mismatches": [
+      {
+        "drawing_no": "DJ2332前横梁型材",
+        "issue_type": "internal_drawing_no_missing_matched_by_name",
+        "excel_row": 11,
+        "excel_drawing_no": "DJ2332前横梁型材",
+        "file_relative_path": "golden_dataset/拆分结果/DJ2332前横梁型材.dwg",
+        "internal_title": "DJ2332前横梁型材",
+        "detail": "图纸内部图号栏为空，Excel 与文件名按图纸名称匹配"
+      },
+      {
+        "drawing_no": "DJ2332后侧吊耳右型材",
+        "issue_type": "internal_drawing_no_missing_matched_by_name",
+        "excel_row": 9,
+        "excel_drawing_no": "DJ2332后侧吊耳右型材",
+        "file_relative_path": "golden_dataset/拆分结果/DJ2332后侧吊耳右型材.dwg",
+        "internal_title": "DJ2332后侧吊耳右型材",
+        "detail": "图纸内部图号栏为空，Excel 与文件名按图纸名称匹配"
+      },
+      {
+        "drawing_no": "DJ2332后侧吊耳左型材",
+        "issue_type": "internal_drawing_no_missing_matched_by_name",
+        "excel_row": 10,
+        "excel_drawing_no": "DJ2332后侧吊耳左型材",
+        "file_relative_path": "golden_dataset/拆分结果/DJ2332后侧吊耳左型材.dwg",
+        "internal_title": "DJ2332后侧吊耳左型材",
+        "detail": "图纸内部图号栏为空，Excel 与文件名按图纸名称匹配"
+      }
+    ],
+    "filename_vs_content_mismatches": [],
+    "external_catalog_prefix_differences": [
+      {
+        "输出文件名": "DJ2332后侧吊耳右型材.dwg",
+        "我方图号": "DJ2332后侧吊耳右型材",
+        "来源目录": "拆分结果",
+        "库中是否存在": "是",
+        "匹配方式": "尺寸匹配",
+        "库中行号": "299",
+        "库中项目号": "DJ2332",
+        "库中模具编号": "DJ2332-03",
+        "库中材质": "6061-T6",
+        "我方材质": "",
+        "库中总宽": "108.3",
+        "库中总高": "120.8",
+        "库中图纸类别": "cad+pdf",
+        "说明": "图面无图号，按实测 108.5×121.2 对上库里 108.3×120.8"
+      },
+      {
+        "输出文件名": "DJ2332后侧吊耳左型材.dwg",
+        "我方图号": "DJ2332后侧吊耳左型材",
+        "来源目录": "拆分结果",
+        "库中是否存在": "是",
+        "匹配方式": "尺寸匹配",
+        "库中行号": "628",
+        "库中项目号": "DJ2332",
+        "库中模具编号": "DJ2332-02",
+        "库中材质": "6061-T6",
+        "我方材质": "",
+        "库中总宽": "115.1",
+        "库中总高": "120.8",
+        "库中图纸类别": "cad",
+        "说明": "图面无图号，按实测 115.1×120.6 对上库里 115.1×120.8"
+      },
+      {
+        "输出文件名": "DJ2332前横梁型材.dwg",
+        "我方图号": "DJ2332前横梁型材",
+        "来源目录": "拆分结果",
+        "库中是否存在": "是",
+        "匹配方式": "尺寸匹配",
+        "库中行号": "298",
+        "库中项目号": "DJ2332",
+        "库中模具编号": "DJ2332-01",
+        "库中材质": "6061-T6",
+        "我方材质": "",
+        "库中总宽": "19.0",
+        "库中总高": "83.7",
+        "库中图纸类别": "cad+pdf",
+        "说明": "图面无图号，按实测 19.1×83.6 对上库里 19.0×83.7"
+      },
+      {
+        "输出文件名": "XL-DJ2319-03.dwg",
+        "我方图号": "XL-DJ2319-03",
+        "来源目录": "DJ2319拆分",
+        "库中是否存在": "是",
+        "匹配方式": "编号前缀差异",
+        "库中行号": "265",
+        "库中项目号": "DJ2319",
+        "库中模具编号": "DJ2319-03",
+        "库中材质": "6061-T6",
+        "我方材质": "",
+        "库中总宽": "115.0",
+        "库中总高": "95.2",
+        "库中图纸类别": "cad+pdf",
+        "说明": "库里记作 DJ2319-03，我们图面印的是 XL-DJ2319-03"
+      }
+    ],
+    "external_catalog_material_differences": [
+      {
+        "输出文件名": "JA-DJ1902A-13.dwg",
+        "我方图号": "JA-DJ1902A-13",
+        "来源目录": "拆分结果",
+        "库中是否存在": "是",
+        "匹配方式": "编号精确",
+        "库中行号": "66",
+        "库中项目号": "DJ1902A",
+        "库中模具编号": "JA-DJ1902A-13",
+        "库中材质": "6063-T5",
+        "我方材质": "6063-T6",
+        "库中总宽": "35.0",
+        "库中总高": "35.0",
+        "库中图纸类别": "cad+pdf",
+        "说明": "材质写法不同：我们 6063-T6 / 库里 6063-T5"
+      },
+      {
+        "输出文件名": "JA-DJ1902A-12.dwg",
+        "我方图号": "JA-DJ1902A-12",
+        "来源目录": "拆分结果",
+        "库中是否存在": "是",
+        "匹配方式": "编号精确",
+        "库中行号": "65",
+        "库中项目号": "DJ1902A",
+        "库中模具编号": "JA-DJ1902A-12",
+        "库中材质": "6063-T5",
+        "我方材质": "6063-T6",
+        "库中总宽": "17.0",
+        "库中总高": "17.0",
+        "库中图纸类别": "cad",
+        "说明": "材质写法不同：我们 6063-T6 / 库里 6063-T5"
+      }
+    ],
+    "external_library_only_orphan_files": [
+      {
+        "类型": "图库有表格无",
+        "Excel行号": "",
+        "模具编号": "DJ2540",
+        "项目号": "",
+        "图纸类别": "",
+        "图库文件": "DJ2540会签.pdf"
+      },
+      {
+        "类型": "图库有表格无",
+        "Excel行号": "",
+        "模具编号": "华建标准圆棒",
+        "项目号": "",
+        "图纸类别": "",
+        "图库文件": "华建标准圆棒.pdf"
+      },
+      {
+        "类型": "图库有表格无",
+        "Excel行号": "",
+        "模具编号": "华建标准工业材图集(1)",
+        "项目号": "",
+        "图纸类别": "",
+        "图库文件": "华建标准工业材图集(1).pdf"
+      }
+    ]
+  },
+  "excel_format_risks": {
+    "original_excel_has_wps_cellimages": true,
+    "note": "original_dataset/象铝挤压型材库.xlsx 包含 xl/cellimages.xml (WPS嵌图机制)，后续正式写回阶段必须通过 excel-file-match 保真写回避免破坏 WPS/DrawingML 媒体结构。"
+  },
+  "files_unreadable_count": 0,
+  "files_unreadable": []
+}

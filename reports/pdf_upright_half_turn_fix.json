@@ -1,0 +1,32 @@
+{
+  "risk_level": "L3",
+  "source_sha256": {
+    "modules/ocr_engine.py": "a0b2f75497b98910e5575a76be030ccac3e8e5ede8c0b05770dbabebcfa542a9",
+    "modules/pdf_orientation.py": "4af6c3a6371552ad9ad5850b2e2fe7f6fea76351c2103bff4d8ab656cad896be",
+    "modules/pdf_splitter.py": "9cfeef6e190c3ab8f54428caecff4a16cac55edc4441f2df324fe7bd189f2669",
+    "tests/integration/test_pdf_output_orientation.py": "27da13dc1b42f2f308c94f1e1e446550d1a09c7c86c09ced4d226a5e48e456b8"
+  },
+  "verification": [
+    {
+      "junit": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\.governance_runs\\pdf_upright_delivery.xml",
+      "sha256": "9d017df0150cccd8a0d85a55e2087252e15f6074b5624be48945bf1997b7ce7b",
+      "tests": 33,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "junit": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\.governance_runs\\pdf_upright_contract.xml",
+      "sha256": "ce22b43531b3c502f5be6297d735f18b751383263dd86fd9bbfabf37391268f1",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "sample_preview": "C:\\Users\\Administrator\\Desktop\\GuoxuanDrawingLibrary\\reports\\assets\\pdf-upright-verified.png",
+  "original_business_files_modified": false,
+  "real_DT2372_PDF_tested": false,
+  "full_suite": "NOT RUN",
+  "global_governance_acceptance": "NOT CLAIMED; existing baseline unchanged"
+}

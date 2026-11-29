@@ -1,0 +1,2333 @@
+{
+  "manifest_version": "1.0.0",
+  "schema_user_version": 1,
+  "table_count": 21,
+  "index_count": 15,
+  "view_count": 0,
+  "trigger_count": 0,
+  "tables": {
+    "agent_effects": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "step_id",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "effect_type",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "target_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "before_hash",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "expected_hash",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "after_hash",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "commit_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "agent_steps",
+          "from": "step_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        },
+        {
+          "table": "agent_tasks",
+          "from": "task_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "agent_events": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "trace_id",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "actor",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "action",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "result",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "payload_json",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": []
+    },
+    "agent_steps": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "step_order",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "step_key",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "tool_name",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "tool_version",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "depends_on_json",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "input_json",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "output_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "idempotency_key",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "lease_owner",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "lease_epoch",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "attempt_count",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "error_code",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "error_message",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "agent_tasks",
+          "from": "task_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "agent_tasks": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "trace_id",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "idempotency_key",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "library_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "source_name",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "intent",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "mode",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "actor",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "input_manifest_hash",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "plan_json",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "report_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "report_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "report_sha256",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "error_code",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "error_message",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "revision",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "1",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": []
+    },
+    "ai_usage_logs": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "provider",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "model",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "request_type",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "prompt_tokens",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "completion_tokens",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "estimated_cost_usd",
+          "type": "REAL",
+          "notnull": true,
+          "dflt_value": "0.0",
+          "pk": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'success'",
+          "pk": 0
+        },
+        {
+          "name": "error_message",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "tasks",
+          "from": "task_id",
+          "to": "id",
+          "on_delete": "SET NULL"
+        }
+      ]
+    },
+    "audit_issues": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "library_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "issue_type",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "severity",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'warning'",
+          "pk": 0
+        },
+        {
+          "name": "drawing_no",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "evidence_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'open'",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "resolved_at",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "libraries",
+          "from": "library_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        },
+        {
+          "table": "tasks",
+          "from": "task_id",
+          "to": "id",
+          "on_delete": "SET NULL"
+        }
+      ]
+    },
+    "drawings": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "library_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "agent_run_id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "unit_id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "1",
+          "pk": 0
+        },
+        {
+          "name": "source_name",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "source_file_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "source_sha256",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "derived_file_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "derived_sha256",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "file_format",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "layout_or_page",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "drawing_no",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "drawing_title",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "revision",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "recognition_confidence",
+          "type": "REAL",
+          "notnull": false,
+          "dflt_value": "0.0",
+          "pk": 0
+        },
+        {
+          "name": "recognition_method",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'deterministic'",
+          "pk": 0
+        },
+        {
+          "name": "review_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'pending_review'",
+          "pk": 0
+        },
+        {
+          "name": "section_image_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "metadata_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "is_countersigned",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "countersign_source",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "organized_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "organized_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'unorganized'",
+          "pk": 0
+        },
+        {
+          "name": "void_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'valid'",
+          "pk": 0
+        },
+        {
+          "name": "void_evidence_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "admission_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'pending_review'",
+          "pk": 0
+        },
+        {
+          "name": "staging_file_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "official_file_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "approved_at",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "approved_by",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "libraries",
+          "from": "library_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "excel_records": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "library_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "workbook_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "sheet_name",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "row_index",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "drawing_no",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "drawing_title",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "revision",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "linked_drawing_id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "match_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'unmatched'",
+          "pk": 0
+        },
+        {
+          "name": "raw_row_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "libraries",
+          "from": "library_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        },
+        {
+          "table": "drawings",
+          "from": "linked_drawing_id",
+          "to": "id",
+          "on_delete": "SET NULL"
+        }
+      ]
+    },
+    "file_audit_logs": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "operation",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "target_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "backup_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "sha256_before",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "sha256_after",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "approved_by_user",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "tasks",
+          "from": "task_id",
+          "to": "id",
+          "on_delete": "SET NULL"
+        }
+      ]
+    },
+    "ledger_file_links": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "import_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "record_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "file_name",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "file_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "file_ext",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "file_role",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "is_duplicate_copy",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "is_countersigned",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "detected_drawing_no",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "extracted_material",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "material_variants_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'[]'",
+          "pk": 0
+        },
+        {
+          "name": "material_conflict",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "conflict_detail",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "file_size",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "is_confirmed",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "1",
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "ledger_imports",
+          "from": "import_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        },
+        {
+          "table": "ledger_records",
+          "from": "record_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "ledger_images": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "import_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "sheet_name",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "image_source",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "shape_name",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "anchor_row",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "anchor_col",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "row_span",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "asset_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "image_sha256",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "bind_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "bind_note",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "ledger_imports",
+          "from": "import_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "ledger_imports": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "library_id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "workbook_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "workbook_sha256",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "drawing_dir_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "total_records",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "matched_records",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "unmatched_records",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "manual_confirm_records",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "duplicate_no_records",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "material_conflict_records",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "unlinked_files_count",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "images_extracted_count",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "ambiguous_images_count",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "summary_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "libraries",
+          "from": "library_id",
+          "to": "id",
+          "on_delete": "SET NULL"
+        }
+      ]
+    },
+    "ledger_records": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "import_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "sheet_name",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "row_index",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "seq_no",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "project_no",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "raw_drawing_no",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "normalized_drawing_no",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "drawing_title",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "material",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "width_mm",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "height_mm",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "profile_type",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "category_hint",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "section_image_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "image_bind_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'none'",
+          "pk": 0
+        },
+        {
+          "name": "image_note",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "matched_file_types",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'-'",
+          "pk": 0
+        },
+        {
+          "name": "matched_file_count",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "match_status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'未找到对应图纸'",
+          "pk": 0
+        },
+        {
+          "name": "has_duplicate_no",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "has_material_conflict",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "name": "material_conflict_detail",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "raw_fields_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "manual_note",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "ledger_imports",
+          "from": "import_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "ledger_unlinked_files": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "import_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "file_name",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "file_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "file_ext",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "file_role",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "detected_drawing_no",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "extracted_material",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "ledger_imports",
+          "from": "import_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "libraries": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "code",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "root_path",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "excel_catalog_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'active'",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": []
+    },
+    "review_decisions": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "drawing_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "drawing_version",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "derived_sha256",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "ledger_record_id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "ledger_fingerprint",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "rule_fingerprint",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "rule_policy_version",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "decision",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "operator",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "consumed_operation_id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "consumed_at",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "drawings",
+          "from": "drawing_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "review_history": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "drawing_id",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "action",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "old_drawing_no",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "new_drawing_no",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "old_status",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "new_status",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "comment",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "reviewer",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'local_user'",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "drawings",
+          "from": "drawing_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "sandbox_experiments": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "hypothesis",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "target_scope",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'draft'",
+          "pk": 0
+        },
+        {
+          "name": "test_report_path",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "reviewer_notes",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": []
+    },
+    "system_state": {
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "value",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": []
+    },
+    "task_steps": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "step_order",
+          "type": "INTEGER",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "agent_role",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "skill_name",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "tool_name",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'pending'",
+          "pk": 0
+        },
+        {
+          "name": "evidence_json",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "name": "output_summary",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "finished_at",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "tasks",
+          "from": "task_id",
+          "to": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "tasks": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "name": "library_id",
+          "type": "INTEGER",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "task_type",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": "'pending'",
+          "pk": 0
+        },
+        {
+          "name": "progress",
+          "type": "REAL",
+          "notnull": true,
+          "dflt_value": "0.0",
+          "pk": 0
+        },
+        {
+          "name": "current_stage",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "user_prompt",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "result_summary",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "error_message",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": true,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "name": "finished_at",
+          "type": "TEXT",
+          "notnull": false,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreign_keys": [
+        {
+          "table": "libraries",
+          "from": "library_id",
+          "to": "id",
+          "on_delete": "SET NULL"
+        }
+      ]
+    }
+  },
+  "indexes": {
+    "idx_ai_usage_month": {
+      "table": "ai_usage_logs",
+      "columns": [
+        "created_at"
+      ]
+    },
+    "idx_audit_library_status": {
+      "table": "audit_issues",
+      "columns": [
+        "library_id",
+        "status"
+      ]
+    },
+    "idx_drawings_admission": {
+      "table": "drawings",
+      "columns": [
+        "admission_status",
+        "void_status",
+        "review_status"
+      ]
+    },
+    "idx_drawings_library_admission_number": {
+      "table": "drawings",
+      "columns": [
+        "library_id",
+        "admission_status",
+        "void_status",
+        "drawing_no"
+      ]
+    },
+    "idx_drawings_library_no": {
+      "table": "drawings",
+      "columns": [
+        "library_id",
+        "drawing_no"
+      ]
+    },
+    "idx_drawings_run_unit": {
+      "table": "drawings",
+      "columns": [
+        "agent_run_id",
+        "unit_id"
+      ]
+    },
+    "idx_excel_library_no": {
+      "table": "excel_records",
+      "columns": [
+        "library_id",
+        "drawing_no"
+      ]
+    },
+    "idx_ledger_images_import": {
+      "table": "ledger_images",
+      "columns": [
+        "import_id",
+        "bind_status"
+      ]
+    },
+    "idx_ledger_import_material_number": {
+      "table": "ledger_records",
+      "columns": [
+        "import_id",
+        "material",
+        "normalized_drawing_no"
+      ]
+    },
+    "idx_ledger_links_record": {
+      "table": "ledger_file_links",
+      "columns": [
+        "record_id"
+      ]
+    },
+    "idx_ledger_rec_import_no": {
+      "table": "ledger_records",
+      "columns": [
+        "import_id",
+        "normalized_drawing_no"
+      ]
+    },
+    "idx_ledger_rec_import_status": {
+      "table": "ledger_records",
+      "columns": [
+        "import_id",
+        "match_status",
+        "has_duplicate_no",
+        "has_material_conflict"
+      ]
+    },
+    "idx_ledger_unlinked_import": {
+      "table": "ledger_unlinked_files",
+      "columns": [
+        "import_id"
+      ]
+    },
+    "idx_review_decisions_match": {
+      "table": "review_decisions",
+      "columns": [
+        "drawing_id",
+        "drawing_version",
+        "rule_fingerprint",
+        "decision",
+        "consumed_operation_id"
+      ]
+    },
+    "idx_review_history_drawing": {
+      "table": "review_history",
+      "columns": [
+        "drawing_id"
+      ]
+    }
+  },
+  "views": [],
+  "triggers": [],
+  "structure_sha256": "35f027af78ab2d9a8bdb048efc2dca450ee02f6d71b5b75c331761068b746911"
+}
