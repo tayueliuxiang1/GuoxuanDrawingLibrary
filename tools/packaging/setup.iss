@@ -1,4 +1,4 @@
-; Inno Setup 脚本：国轩图库管理系统安装包
+﻿; Inno Setup 脚本：国轩图库管理系统安装包
 ; 编译：ISCC.exe tools/packaging/setup.iss
 ; 依赖：先运行 PyInstaller 生成 dist/GuoxuanDrawingLibrary/
 ;
@@ -10,12 +10,14 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.4"
+#define MyAppVersion "0.1.5"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v116"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v117"
 #define ProbeSourceDir "..\..\dist\env_probe_tool_rel3"
+; 安装包与卸载项的图标，与主程序 exe 用同一份品牌图标
+#define BrandIcon "..\..\apps\desktop\assets\app.ico"
 
 [Setup]
 AppId={{A7E3C1D5-6F42-4B8E-9D31-5C0A7E2F4B90}
@@ -29,7 +31,7 @@ DisableProgramGroupPage=yes
 LicenseFile=
 OutputDir=..\..\installer
 OutputBaseFilename=GuoxuanDrawingLibrary_Setup_v{#MyAppVersion}
-SetupIconFile=
+SetupIconFile={#BrandIcon}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

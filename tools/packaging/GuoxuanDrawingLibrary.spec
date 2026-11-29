@@ -16,7 +16,11 @@ r"""PyInstaller onedir 打包配置：国轩图库管理系统桌面端。
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import (
+    collect_data_files,
+    collect_dynamic_libs,
+    collect_submodules,
+)
 
 ROOT = Path(SPECPATH).parent.parent  # tools/packaging -> 项目根
 ENTRY = ROOT / "tools" / "packaging" / "entry_point.py"
@@ -39,12 +43,56 @@ datas = [
     (str(TEMPLATE_DB), "database"),
 ]
 
-# PySide6 / pypdfium2 的数据文件与子模块
+binaries = []
+
+# 界面静态资源（左侧导航 SVG、应用图标、启动画面）。
+# 代码里用 `Path(__file__).parents[1] / "assets"` 定位，冻结后即
+# `<_MEIPASS>/apps/desktop/assets`，因此目标目录必须保持同样结构。
+# v0.1.4 漏了这一条，装好的程序里导航图标全是空的。
+datas += [(str(ROOT / "apps" / "desktop" / "assets"), "apps/desktop/assets")]
+
+# PySide6 / pypdfium2 的数据文件（PDF 渲染依赖 pypdfium2 自带的 pdfium.dll）
 datas += collect_data_files("pypdfium2")
+
+
+def _collect_ocr_assets():
+    """收集 OCR 引擎必需的配置与模型文件。
+
+    rapidocr_onnxruntime 在模块顶层用 `Path(__file__).resolve().parent` 定位
+    config.yaml，再从 `<pkg>/models/` 加载 3 个 onnx 模型。冻结后 `__file__`
+    解析为 `<sys._MEIPASS>/rapidocr_onnxruntime/`，因此这两类数据文件必须以
+    同名目录结构落到 `_internal/rapidocr_onnxruntime/` 下。
+
+    v0.1.4 漏了这一步：纯 Python 模块进了 PYZ 所以 import 能过，但数据文件没进包，
+    构造函数读 config.yaml 直接 FileNotFoundError，导致 S2 独立审校把**所有 PDF**
+    阻断（实测 16/16 PDF 阻断、16/16 DWG 正常，分界 100% 按格式切）。
+    """
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+    except Exception as exc:  # pragma: no cover - 构建环境缺包时明确报错
+        raise RuntimeError(
+            "打包环境缺少 rapidocr_onnxruntime，OCR 数据文件无法收集；"
+            "请先在构建用 venv 中安装依赖后再打包"
+        ) from exc
+
+    assets = collect_data_files("rapidocr_onnxruntime")
+    if not any(str(dst).replace("\\", "/").endswith("rapidocr_onnxruntime") and src.endswith(("config.yaml", ".onnx"))
+               for src, dst in assets):
+        raise RuntimeError("collect_data_files('rapidocr_onnxruntime') 未收集到 config.yaml/onnx 模型")
+    return assets
+
+
+# OCR 引擎：config.yaml + 3 个 onnx 模型（det/rec/cls，约 16MB），缺失即全部 PDF 阻断
+datas += _collect_ocr_assets()
+
+# onnxruntime 原生 DLL（onnxruntime.dll / providers_shared / pybind11_state.pyd）。
+# _pyinstaller_hooks_contrib 通常已覆盖，这里显式再收一次，避免 hook 变更后静默退化。
+binaries += collect_dynamic_libs("onnxruntime")
 
 hiddenimports = []
 hiddenimports += collect_submodules("core")
 hiddenimports += collect_submodules("modules")
+hiddenimports += collect_submodules("rapidocr_onnxruntime")
 hiddenimports += [
     "win32com.client",
     "win32com.server",
@@ -60,7 +108,7 @@ block_cipher = None
 a = Analysis(
     [str(ENTRY)],
     pathex=[str(ROOT)],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
@@ -88,6 +136,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="GuoxuanDrawingLibrary",
+    icon=str(ROOT / "apps" / "desktop" / "assets" / "app.ico"),  # exe 图标（资源管理器/任务栏）
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -108,5 +157,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_v116",
+    name="GuoxuanDrawingLibrary_v117",
 )

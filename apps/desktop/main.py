@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from PySide6.QtCore import QLibraryInfo, QTranslator
 from PySide6.QtWidgets import QApplication
@@ -26,8 +26,22 @@ def create_application(
     mode: Optional[str] = None,
     skip_first_run_dialog: bool = False,
     argv: Optional[list[str]] = None,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> tuple[QApplication, MainWindow, AppContext]:
-    """初始化 QApplication、AppContext 与主窗口（同时供正式启动和 GUI 自动化测试复用）。"""
+    """初始化 QApplication、AppContext 与主窗口（同时供正式启动和 GUI 自动化测试复用）。
+
+    ``progress`` 是可选的启动进度回调（供启动画面显示文字）。默认 None，
+    自动化测试与嵌入式调用完全不受影响；回调自身抛异常也不会影响启动。
+    """
+
+    def _report(text: str) -> None:
+        if progress is None:
+            return
+        try:
+            progress(text)
+        except Exception:
+            pass
+
     from core.runtime import RuntimeMode
 
     parsed_mode = RuntimeMode(mode) if mode is not None else None
@@ -52,6 +66,7 @@ def create_application(
     font.setFamilies(["Microsoft YaHei", "PingFang SC", "Segoe UI"])
     app.setFont(font)
     app.setStyleSheet(LIGHT_WORKBENCH_QSS)
+    _report("正在初始化数据库…")
 
     ctx.emit_event(
         "APP_START",
@@ -79,6 +94,7 @@ def create_application(
 
         _cad_warning = check_autocad_compatibility(ctx.settings).warning
         _env_lines: list[str] | None = None
+        _report("正在检测本机环境…")
         try:
             _env_lines = format_setup_probe_lines(collect_environment_report(ctx.settings))
         except Exception:
@@ -130,6 +146,7 @@ def create_application(
         try:
             from core.source_relocator import relocate_broken_sources
 
+            _report("正在校验图纸源文件…")
             _reloc = relocate_broken_sources(
                 ctx.db,
                 data_root=ctx.settings.app.data_root or str(ctx.project_root),
@@ -144,6 +161,7 @@ def create_application(
         except Exception:
             pass
 
+    _report("正在准备工作台…")
     win = MainWindow(ctx)
     return app, win, ctx
 
@@ -189,6 +207,21 @@ def main() -> int:
     )
     args, unknown = parser.parse_known_args()
 
+    # 先把 QApplication 建起来：启动画面与窗口图标都必须在任何耗时初始化之前就位，
+    # 否则用户看到的是"双击后几秒钟什么都不发生"。
+    from core import __version__ as app_version
+    from apps.desktop.splash import (
+        apply_window_icon,
+        make_progress_reporter,
+        show_startup_splash,
+    )
+
+    app = QApplication.instance() or QApplication([sys.argv[0]] + unknown)
+    apply_window_icon(app)
+    splash = show_startup_splash(app)
+    report = make_progress_reporter(splash)
+    report(f"v{app_version} · 正在加载配置…")
+
     app, win, ctx = create_application(
         project_root=Path(args.project_root).resolve() if args.project_root else None,
         db_path=args.db_path,
@@ -197,8 +230,11 @@ def main() -> int:
         mode=args.mode,
         skip_first_run_dialog=args.skip_wizard,
         argv=[sys.argv[0]] + unknown,
+        progress=report,
     )
     win.show()
+    if splash is not None:
+        splash.finish(win)
     if args.smoke_ms <= 0:
         start_html_catalog_sync(ctx)
 
