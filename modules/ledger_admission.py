@@ -43,7 +43,7 @@ def commit_section_index(conn,import_id,record_id,receipt,descriptor):
         (descriptor['path'],'matched','当前文件版本的原始截面及尺寸标注',record_id))
     conn.execute('INSERT INTO ledger_images(import_id,sheet_name,image_source,shape_name,anchor_row,anchor_col,asset_path,image_sha256,bind_status,bind_note) '
         'VALUES (?,?,?,?,?,?,?,?,?,?)',(import_id,receipt['sheet'],'verified_section_preview',
-        'GX_SECTION_'+str(receipt['row']),receipt['row'],5,descriptor['path'],descriptor['sha256'],'matched','保存时同步截面图'))
+        receipt.get('section_shape_name') or 'GX_SECTION_'+str(receipt['row']),receipt['row'],5,descriptor['path'],descriptor['sha256'],'matched','保存时同步截面图'))
 
 
 def section_signature(path,sheet_name,row,*,reference_row=None):
@@ -204,6 +204,23 @@ def _start_excel_application():
     return win32com.client.DispatchEx("Excel.Application")
 
 
+def _unique_shape_name(sheet, base):
+    """返回工作表中未被占用的图形名。
+
+    Excel 允许给新图形赋一个已存在的名字而不报错，但之后 `Shapes.Item(name)`
+    只会返回**原来那个**图形。于是"保存后按名字回读锚点"校验到的是别的行，
+    报「新增截面图锚点验证失败」——实际图片已经插对了位置。
+    总账经过多轮增删行后，行号会被复用，这种重名必然发生。
+    """
+    taken = {str(sheet.Shapes.Item(i).Name) for i in range(1, sheet.Shapes.Count + 1)}
+    if base not in taken:
+        return base
+    suffix = 2
+    while f"{base}_{suffix}" in taken:
+        suffix += 1
+    return f"{base}_{suffix}"
+
+
 def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit_row=None, edit_columns=None,
                       supplement=False, replace_section=False, section_from_workbook=None,fill_missing_section=False,section_from_row=None):
     """只编辑调用者提供的事务副本；缺少 Excel 或保真失败即报错。"""
@@ -343,7 +360,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                 raise ValueError("截面图单元格不可见，停止入库")
             shape = sheet.Shapes.AddPicture(str(Path(section_image).resolve()), False, True,
                 anchor.Left+2, anchor.Top+2, iw*factor, ih*factor)
-            image_name = f"GX_SECTION_{next_row}"
+            image_name = _unique_shape_name(sheet, f"GX_SECTION_{next_row}")
             shape.Name = image_name
             shape.Placement = 1
             shape = anchor = None
@@ -354,9 +371,16 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         book = app.Workbooks.Open(str(Path(path).resolve()), UpdateLinks=0, ReadOnly=True,
                                   IgnoreReadOnlyRecommended=True, AddToMru=False)
         if image_name:
-            inserted = book.Worksheets(name).Shapes.Item(image_name)
-            if inserted.TopLeftCell.Row != next_row or inserted.TopLeftCell.Column != 5:
-                raise ValueError("新增截面图锚点验证失败")
+            try:
+                inserted = book.Worksheets(name).Shapes.Item(image_name)
+            except Exception:
+                raise ValueError(f"新增截面图锚点验证失败：保存后找不到图形 {image_name}")
+            actual_row = int(inserted.TopLeftCell.Row)
+            actual_col = int(inserted.TopLeftCell.Column)
+            if actual_row != next_row or actual_col != 5:
+                raise ValueError(
+                    f"新增截面图锚点验证失败：图形 {image_name} 实际锚在 R{actual_row}C{actual_col}，"
+                    f"期望 R{next_row}C5（请检查该行截面图列是否被合并，或总账里是否有同名图形）")
             inserted = None
         for oldname, _, _ in before:
             # 使用原范围，避免新行改变 UsedRange 的尺寸。
@@ -394,6 +418,9 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
             raise ValueError("总账清空字段验证失败")
     receipt = {"sheet": name, "row": next_row, "mould_number": values[2], "seq_no": values[0]}
     receipt['section_inserted']=bool(image_name)
+    if image_name:
+        # 同名图形会被 Excel 顶掉名字，实际写入的名字可能就是带后缀的那个，必须回传真实值。
+        receipt['section_shape_name'] = image_name
     if supplement_values is not None:
         receipt['values'] = list(values)
     return receipt

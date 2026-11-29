@@ -10,11 +10,11 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.7"
+#define MyAppVersion "0.1.8"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v119"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v120"
 #define ProbeSourceDir "..\..\dist\env_probe_tool_rel4"
 ; 安装包与卸载项的图标，与主程序 exe 用同一份品牌图标
 #define BrandIcon "..\..\apps\desktop\assets\app.ico"

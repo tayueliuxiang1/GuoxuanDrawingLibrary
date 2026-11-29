@@ -420,3 +420,56 @@ def test_admission_writes_verified_overall_annotations_as_mm(setup):
     receipt=json.loads(db.get_drawing(ids[0])['metadata_json'])['ledger_admission']
     assert receipt['dimensions']['width_mm']==27 and receipt['dimensions']['height_mm']==76
     assert '宽高来源' in receipt['dimensions']['note']
+
+
+def test_native_excel_survives_duplicate_section_shape_name(tmp_path):
+    """总账里已存在同名图形时仍能插图。
+
+    复现「新增截面图锚点验证失败」：Excel 允许新图形赋已存在的名字，
+    之后 Shapes.Item(name) 只会返回旧图形，按名字回读锚点就校验到别的行。
+    总账多轮增删行后行号会被复用，重名必然出现。
+    """
+    import pythoncom
+    import win32com.client
+    from PIL import Image, ImageDraw
+
+    path = tmp_path / "duplicate-name-ledger.xls"
+    png = tmp_path / "sec.png"
+    image = Image.new("RGB", (200, 100), "white")
+    ImageDraw.Draw(image).rectangle((10, 10, 190, 90), outline="black", width=3)
+    image.save(png)
+
+    pythoncom.CoInitialize()
+    app = book = sheet = None
+    try:
+        app = win32com.client.DispatchEx("Excel.Application")
+        app.Visible = False
+        app.DisplayAlerts = False
+        book = app.Workbooks.Add()
+        sheet = book.Worksheets(1)
+        sheet.Name = "总账"
+        for column, header in enumerate(ledger.HEADERS, 1):
+            sheet.Cells(1, column).Value2 = header
+        sheet.Cells(2, 1).Value2 = 1
+        sheet.Cells(2, 3).Value2 = "HISTORICAL-KEEP"
+        # 第 9 行放一个占用 GX_SECTION_3 这个名字的旧图（模拟行号复用后的遗留图形）
+        sheet.Shapes.AddPicture(str(png), False, True, 10, 120, 40, 20).Name = "GX_SECTION_3"
+        book.SaveAs(str(path), FileFormat=56)
+        book.Close(False)
+        book = sheet = None
+    finally:
+        if book is not None:
+            book.Close(False)
+        if app is not None:
+            app.Quit()
+        app = None
+        pythoncom.CoUninitialize()
+
+    receipt = ledger.append_native_xls(path,
+        [None, "XL-CN2337", "XL-CN2337-09", "6063", None, 200, 100,
+         None, None, "cad", None, None, None, None, "闭合截面"], png)
+
+    assert receipt["row"] == 3
+    assert receipt["section_inserted"] is True
+    # 不能沿用被占用的名字，否则回读拿到的是旧图
+    assert receipt["section_shape_name"] == "GX_SECTION_3_2"
