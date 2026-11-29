@@ -166,3 +166,28 @@ def test_first_run_dialog_has_official_and_ledger_paths(tmp_path) -> None:
     assert dlg.selected_root == str(tmp_path / "newroot")
     assert dlg.selected_official_library == str(tmp_path / "newlib")
     assert dlg.selected_ledger_xls == str(tmp_path / "new.xls")
+
+
+def test_frozen_env_probe_reports_builtin_not_missing(monkeypatch) -> None:
+    """冻结版（打包后）依赖探测不应谎报缺失：应报告"已内置"。"""
+    import sys
+    import types
+
+    import modules.env_probe as ep
+
+    # 模拟 PyInstaller 冻结环境
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    settings = types.SimpleNamespace(
+        autocad=types.SimpleNamespace(acad_exe_path="", accoreconsole_path="", com_prog_id=""),
+        excel=types.SimpleNamespace(com_prog_id="Excel.Application"),
+        ai=types.SimpleNamespace(api_key_env="X"),
+    )
+    report = ep.collect_environment_report(settings)
+    assert report.python_packages, "应有依赖报告"
+    assert all(v == "已内置" for v in report.python_packages.values()), (
+        "冻结版所有内置库都应标为已内置，不能判为缺失"
+    )
+    lines = ep.format_setup_probe_lines(report)
+    joined = "\n".join(lines)
+    assert "已随程序内置" in joined
+    assert "缺失" not in joined, f"冻结版不应出现缺失警告：{joined}"
