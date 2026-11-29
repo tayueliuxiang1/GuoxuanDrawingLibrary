@@ -43,7 +43,8 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式:"; Flags: unchecked
+; 桌面快捷方式不再做成可选项：它是常用入口，做成任务后静默安装/升级时不会创建，
+; 旧 .lnk 也永远不会被改写，图标就一直停在第一次安装的那版。
 Name: "quicklaunchicon"; Description: "创建快速启动栏快捷方式"; GroupDescription: "快捷方式:"; Flags: unchecked
 
 [Files]
@@ -59,11 +60,16 @@ Source: "{#ProbeSourceDir}\_internal\*"; DestDir: "{app}\EnvProbe\_internal"; Fl
 ; 会退回安装包自带的内置图标（就是那个"文件夹+箭头"的通用图标）。指向 exe 后由系统在运行时取图标。
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
 Name: "{group}\卸载 {#MyAppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+; 桌面快捷方式每次都重写（无条件），保证图标与当前 exe 一致；
+; 否则升级时旧 .lnk 不被改写，用户看到的还是第一次安装那版的图标。
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
 Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: quicklaunchicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "立即启动 {#MyAppName}"; Flags: nowait postinstall skipifsilent
+; 重建快捷方式后刷新资源管理器图标缓存，否则桌面可能仍显示旧图标
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden skipifsilent nowait
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-ClearIconCache"; Flags: runhidden skipifsilent nowait
 
 [UninstallDelete]
 ; 删除程序自身目录（Inno Setup 默认只删 [Files] 清单内的文件，空目录需显式清理）
