@@ -294,6 +294,35 @@ class BlockedRequeueWorker(QThread):
             self.failed.emit(friendly_exception(exc))
 
 
+class BatchAdmissionWorker(QThread):
+    """在后台执行「勾选确认」批量入库，避免逐组移文件/校验哈希时冻住界面。
+
+    进度信号 (done:int, total:int, text:str)；异常一律交给 failed，
+    单组失败由服务内部收集成 failures 返回，不会中断整批（除非遇到恢复未完成）。
+    """
+
+    progressed = Signal(int, int, str)
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, service, ready_ids, versions, parent=None):
+        super().__init__(parent)
+        self.service = service
+        self.ready_ids = [int(i) for i in ready_ids]
+        self.versions = dict(versions or {})
+
+    def run(self) -> None:
+        try:
+            result = self.service.approve(
+                self.ready_ids,
+                self.versions,
+                progress_cb=lambda done, total, msg: self.progressed.emit(int(done), int(total), str(msg)),
+            )
+            self.completed.emit(result)
+        except Exception as exc:
+            self.failed.emit(friendly_exception(exc))
+
+
 class VoidWorker(CleanupWorker):
     """Use the bounded progress worker with BatchVoidService; no file deletion."""
 

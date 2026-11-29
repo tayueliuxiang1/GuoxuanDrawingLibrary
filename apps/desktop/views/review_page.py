@@ -828,6 +828,8 @@ class ReviewPage(QWidget):
         self._cleanup_worker: Optional[VoidWorker] = None
         self._purge_worker: Optional[ReviewBlockedPurgeWorker] = None
         self._requeue_worker = None  # BlockedRequeueWorker，延迟导入避免循环依赖
+        self._admission_worker = None  # BatchAdmissionWorker（勾选批量入库后台执行）
+        self._admission_failures: List[str] = []
         self._cleanup_ids: List[int] = []
         self._thumb_cache: "OrderedDict[tuple, QIcon]" = OrderedDict()
         self.last_agent_report: Optional[AgentExecutionReport] = None
@@ -3908,9 +3910,18 @@ class ReviewPage(QWidget):
         return True
 
     def batch_confirm_checked(self) -> int:
+        """勾选确认并整组入库。
+
+        入库逐条移文件 + 校验哈希，全在主线程跑会把界面冻住（11 条就明显卡顿、
+        期间软件点不动）。因此前置检查仍在主线程（要弹确认框），真正的入库循环
+        交给 BatchAdmissionWorker 后台执行，主线程只更新进度。
+        返回 0 仅表示"没有发起入库"，实际结果在完成回调里汇总。
+        """
         if self.is_processing():
-            self._show_guidance("请等待当前处理结束后再入库。","warn");return 0
-        if not self._batch_inputs_saved():return 0
+            self._show_guidance("请等待当前处理结束后再入库。", "warn")
+            return 0
+        if not self._batch_inputs_saved():
+            return 0
         from apps.desktop.views.workflow_actions import confirm_admission
         checked_ids = self._checked_drawing_ids()
         self.ctx.emit_event(
@@ -3918,7 +3929,7 @@ class ReviewPage(QWidget):
             f"开始批量入库（勾选确认，候选 {len(checked_ids)} 组）",
             extra={"mode": "checked", "candidate_count": len(checked_ids), "library_id": self.ctx.active_library_id},
         )
-        preflight=confirm_admission(self.ctx,self,checked_ids)
+        preflight = confirm_admission(self.ctx, self, checked_ids)
         if preflight is None:
             self.ctx.emit_event(
                 "ADMISSION_BLOCKED",
@@ -3927,47 +3938,66 @@ class ReviewPage(QWidget):
                 extra={"mode": "checked", "candidate_count": len(checked_ids), "reason": "precheck_cancelled"},
             )
             return 0
-        confirmed_cnt = 0
-        seen = set()
-        if preflight['library_id']!=self.ctx.active_library_id:
-            self._show_guidance("图库已切换，请重新前置检查。","warn");return 0
-        failures=list(preflight['blocked']);stopped=False
-        for did in preflight['ready']:
-            if did in seen:continue
-            try:
-                item=self.ctx.db.get_drawing(did)
-                if not item:raise ValueError('确认的记录已被删除')
-                members = self.ctx.db.get_drawing_group(did)
-                seen.update(int(m["id"]) for m in members)
-                if any(m['id'] not in preflight['versions'] or m['version']!=preflight['versions'][m['id']] for m in members):
-                    raise ValueError('图组在确认后发生变化，请重新检查')
-                for member in members:
-                    meta = self._parse_meta(member.get("metadata_json", "{}"))
-                    if (member["review_status"] in LOCKED_REVIEW_STATUSES
-                            or normalize_void_status(member.get("void_status")) != VOID_STATUS_VALID
-                            or not meta.get("integrity_ok", True)
-                            or "duplicate_no" in meta.get("anomaly_flags", [])):
-                        raise ValueError("图组包含需单独核对的成员")
-                self.ctx.db.approve_drawing_admission(
-                    did, new_drawing_no=str(item.get("drawing_no") or ""),
-                    official_library_dir=self.ctx.official_library_dir,
-                    pending_review_dir=self.ctx.pending_review_dir,
-                    safety_guard=self.ctx.safety_guard, action="batch_confirm",
-                    comment="工作台批量确认并整组入库", expected_version=int(item["version"]),
-                    expected_group_versions={int(m["id"]): int(m["version"]) for m in members},
-                )
-                self._last_approved_id=did
-                self.view_result_btn.setEnabled(self.on_view_official is not None)
-                confirmed_cnt += len(members)
-            except Exception as exc:
-                failures.append(f"#{did}: {friendly_exception(exc)}")
-                from core.admission import AdmissionRecoveryError
-                if isinstance(exc,AdmissionRecoveryError):
-                    stopped=True;break
-        self.status_banner.setText(
-            ("批量入库已中止：" if stopped else "批量入库完成：")+f"已入库 {confirmed_cnt} 份，失败/跳过 {len(failures)} 组。"
-            + (" 原因：" + "；".join(failures[:3]) if failures else "")
+        if preflight['library_id'] != self.ctx.active_library_id:
+            self._show_guidance("图库已切换，请重新前置检查。", "warn")
+            return 0
+
+        from core.admission_batch import BatchAdmissionService
+        from apps.desktop.views.workers import BatchAdmissionWorker
+
+        service = BatchAdmissionService(
+            self.ctx.db,
+            official_library_dir=self.ctx.official_library_dir,
+            pending_review_dir=self.ctx.pending_review_dir,
+            safety_guard=self.ctx.safety_guard,
         )
+        ready = [int(i) for i in preflight['ready']]
+        self._admission_failures = list(preflight['blocked'])
+        self._set_processing_state(True, f'⏳ 正在入库 0/{len(ready)} 组，界面可继续浏览…')
+        worker = BatchAdmissionWorker(service, ready, preflight['versions'], parent=self)
+        worker.progressed.connect(self._on_batch_admission_progress)
+        worker.completed.connect(self._on_batch_admission_completed)
+        worker.failed.connect(self._on_batch_admission_failed)
+        worker.finished.connect(self._clear_batch_admission_worker)
+        self._admission_worker = worker
+        worker.start()
+        return 0
+
+    def _on_batch_admission_progress(self, done: int, total: int, text: str) -> None:
+        # 进度条 + 文案由主线程更新，后台线程只发信号
+        self.status_banner.setText(f"⏳ 正在进行工作台批量确认入库（{done}/{total} 组）…")
+        if hasattr(self, 'progress_bar'):
+            try:
+                self.progress_bar.setMaximum(max(1, int(total)))
+                self.progress_bar.setValue(int(done))
+            except Exception:
+                pass
+
+    def _on_batch_admission_completed(self, result: Any) -> None:
+        result = dict(result or {})
+        confirmed_cnt = int(result.get('confirmed', 0))
+        failures = list(self._admission_failures)
+        failures.extend(result.get('failures') or [])
+        stopped = bool(result.get('stopped'))
+
+        message = (
+            ("批量入库已中止：" if stopped else "批量入库完成：")
+            + f"已入库 {confirmed_cnt} 份，失败/跳过 {len(failures)} 组。"
+        )
+        # 失败原因常常整批一致（典型：图号为空）。全部相同就合并成一句，
+        # 不再把同样的话重复 11 遍，用户扫一眼就知道该改什么。
+        details = list(result.get('failure_details') or [])
+        distinct = {d.get('reason') for d in details if d.get('reason')}
+        if len(distinct) == 1 and len(details) > 1:
+            message += f" 全部因：{distinct.pop()}"
+        elif failures:
+            message += " 原因：" + "；".join(failures[:3])
+
+        last_id = result.get('last_approved_id')
+        if last_id is not None:
+            self._last_approved_id = int(last_id)
+            self.view_result_btn.setEnabled(self.on_view_official is not None)
+
         self.ctx.emit_event(
             "ADMISSION_FINISHED",
             f"勾选批量入库结束：已入库 {confirmed_cnt} 份，失败/跳过 {len(failures)} 组",
@@ -3991,11 +4021,38 @@ class ReviewPage(QWidget):
                 },
             )
         from apps.desktop.views.workflow_actions import action_report
-        self._last_ui_report_path=action_report(self.ctx,'batch_checked_admission',{'admitted_count':confirmed_cnt,'failures':failures})
+        try:
+            self._last_ui_report_path = action_report(
+                self.ctx, 'batch_checked_admission',
+                {'admitted_count': confirmed_cnt, 'failures': failures})
+        except Exception:
+            pass
+        self._set_processing_state(False, message)
+        if failures and confirmed_cnt == 0:
+            self._show_guidance(message, 'error')
         self.refresh()
         if self.on_data_changed:
             self.on_data_changed()
-        return confirmed_cnt
+
+    def _on_batch_admission_failed(self, err_text: str) -> None:
+        message = f'批量入库未完成：{err_text}'
+        self._show_guidance(message, 'error')
+        self.ctx.emit_event('ADMISSION_FINISHED', message, level='WARNING',
+                            extra={'mode': 'checked', 'error': err_text})
+        self._set_processing_state(False, message)
+        self.refresh()
+
+    def _clear_batch_admission_worker(self) -> None:
+        from apps.desktop.views.workers import BatchAdmissionWorker
+        sender = self.sender()
+        worker = sender if isinstance(sender, BatchAdmissionWorker) else getattr(self, '_admission_worker', None)
+        if worker is None:
+            return
+        if worker is getattr(self, '_admission_worker', None):
+            self._admission_worker = None
+        if worker.isRunning():
+            worker.wait(5000)
+        worker.deleteLater()
 
     def open_selected_derived_file(self) -> tuple[bool, str]:
         rec = self._get_selected_record()

@@ -279,13 +279,18 @@ def format_setup_probe_lines(report: EnvironmentReport) -> list[str]:
 
     compat = report.autocad_compatibility
     if compat is not None:
-        year_text = str(compat.detected_year) if compat.detected_year is not None else "未确认版本"
-        lines.append(
-            f"{'✔' if compat.is_validated else '⚠'} CAD 版本自检：检测到 AutoCAD {year_text}，"
-            f"已验证基准 AutoCAD {compat.validated_year}"
-        )
-        if compat.warning:
-            lines.append(f"   {compat.warning}")
+        # 三种情况分开写，避免"✔ + 版本不一致"这种自相矛盾的展示，
+        # 也不再让 warning 与上一行重复一遍同样的话。
+        if compat.is_validated:
+            lines.append(f"✔ CAD 版本自检：AutoCAD {compat.detected_year}，与验证基准一致")
+        elif compat.available and compat.detected_year is not None:
+            lines.append(
+                f"⚠ CAD 版本自检：本机是 AutoCAD {compat.detected_year}，"
+                f"验证基准是 AutoCAD {compat.validated_year}"
+            )
+            lines.append("   版本不同，拆分与预览结果请人工复核（不影响使用）")
+        else:
+            lines.append(f"⚠ CAD 版本自检：{compat.warning or '未确认版本'}")
 
     pkgs = report.python_packages
     if pkgs:

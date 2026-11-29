@@ -10,12 +10,12 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.6"
+#define MyAppVersion "0.1.7"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v118"
-#define ProbeSourceDir "..\..\dist\env_probe_tool_rel3"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v119"
+#define ProbeSourceDir "..\..\dist\env_probe_tool_rel4"
 ; 安装包与卸载项的图标，与主程序 exe 用同一份品牌图标
 #define BrandIcon "..\..\apps\desktop\assets\app.ico"
 
@@ -55,10 +55,12 @@ Source: "{#ProbeSourceDir}\{#ProbeExeName}"; DestDir: "{app}\EnvProbe"; Flags: i
 Source: "{#ProbeSourceDir}\_internal\*"; DestDir: "{app}\EnvProbe\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\卸载 {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: quicklaunchicon
+; IconFilename 必须显式指定：Filename 里含 {app} 常量时 Inno 编译期无法从目标 exe 提取图标，
+; 会退回安装包自带的内置图标（就是那个"文件夹+箭头"的通用图标）。指向 exe 后由系统在运行时取图标。
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{group}\卸载 {#MyAppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: quicklaunchicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "立即启动 {#MyAppName}"; Flags: nowait postinstall skipifsilent

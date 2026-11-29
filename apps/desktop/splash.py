@@ -85,6 +85,18 @@ class StartupSplash:
             except Exception:
                 pass
 
+    def hide(self) -> None:
+        """临时隐藏（不结束）。
+
+        首次启动的「选择数据根目录」是模态对话框，必须让启动画面先让位，
+        否则会盖在对话框上面，用户看到的顺序是反的。
+        """
+        try:
+            self._splash.hide()  # type: ignore[attr-defined]
+            self._app.processEvents()  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
 
 def show_startup_splash(app: object) -> Optional[StartupSplash]:
     """按需显示启动画面；任何条件下失败都返回 None，不抛异常。"""
@@ -101,10 +113,9 @@ def show_startup_splash(app: object) -> Optional[StartupSplash]:
 
         # 注意：不能写 int(Qt.WindowStaysOnTopHint) | int(...)，PySide6 的
         # QSplashScreen 只接受 Qt.WindowFlags，传 int 会直接 TypeError。
-        splash = QSplashScreen(
-            pixmap,
-            Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint,
-        )
+        # 也**不要**加 WindowStaysOnTopHint：首次启动的模态向导会被它盖住，
+        # 用户看到的顺序变成"先启动画面、后选目录"，与真实流程相反。
+        splash = QSplashScreen(pixmap, Qt.FramelessWindowHint)
         # 不可交互，避免用户在初始化期间点击出奇怪状态
         splash.setEnabled(False)
         # 启动画面显示早于 create_application 里的字体设置，默认字体在部分环境下

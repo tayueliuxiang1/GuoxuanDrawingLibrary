@@ -27,11 +27,14 @@ def create_application(
     skip_first_run_dialog: bool = False,
     argv: Optional[list[str]] = None,
     progress: Optional[Callable[[str], None]] = None,
+    before_modal: Optional[Callable[[], None]] = None,
 ) -> tuple[QApplication, MainWindow, AppContext]:
     """初始化 QApplication、AppContext 与主窗口（同时供正式启动和 GUI 自动化测试复用）。
 
     ``progress`` 是可选的启动进度回调（供启动画面显示文字）。默认 None，
     自动化测试与嵌入式调用完全不受影响；回调自身抛异常也不会影响启动。
+    ``before_modal`` 在弹出模态对话框（首次启动向导）之前调用，供启动画面让位；
+    否则启动画面会盖在向导上面，用户看到的顺序是反的。
     """
 
     def _report(text: str) -> None:
@@ -123,6 +126,12 @@ def create_application(
             default_official_library=ctx.settings.paths.official_library or _default_official,
             default_ledger_xls=ctx.db.get_state("last_ledger_excel_path", "") or _default_ledger,
         )
+        # 先让启动画面退场，再弹模态向导，保证"先选目录、后进主界面"的顺序
+        if before_modal is not None:
+            try:
+                before_modal()
+            except Exception:
+                pass
         if dlg.exec():
             ctx.settings.app.data_root = dlg.selected_root
             ctx.settings.app.first_run_completed = True
@@ -231,6 +240,7 @@ def main() -> int:
         skip_first_run_dialog=args.skip_wizard,
         argv=[sys.argv[0]] + unknown,
         progress=report,
+        before_modal=(splash.hide if splash is not None else None),
     )
     win.show()
     if splash is not None:

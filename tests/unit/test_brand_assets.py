@@ -68,6 +68,30 @@ def test_spec_bundles_assets_and_sets_icon() -> None:
     assert 'icon=str(ROOT / "apps" / "desktop" / "assets" / "app.ico")' in text, "spec 未给 exe 设置图标"
 
 
+def test_splash_does_not_stay_on_top() -> None:
+    """启动画面不能置顶，否则会盖住首次启动的模态向导。
+
+    实测事故：用户看到的顺序变成"先出启动画面、后选目录"，向导被压在下面。
+    """
+    src = (REPO_ROOT / "apps" / "desktop" / "splash.py").read_text(encoding="utf-8")
+    body = src.split("def show_startup_splash")[1].split("def make_progress_reporter")[0]
+    # 只检查代码，不检查注释——注释里正解释"为什么不要置顶"
+    code = "\n".join(ln for ln in body.splitlines() if not ln.lstrip().startswith("#"))
+    assert "WindowStaysOnTopHint" not in code, "show_startup_splash 又重新给启动画面加了置顶标志"
+    assert "Qt.FramelessWindowHint" in code
+
+
+def test_create_application_exposes_before_modal_hook() -> None:
+    """必须保留 before_modal 钩子：弹模态向导前要先让启动画面退场。"""
+    import inspect
+
+    from apps.desktop.main import create_application
+
+    params = inspect.signature(create_application).parameters
+    assert "before_modal" in params
+    assert "progress" in params
+
+
 def test_setup_iss_uses_brand_icon() -> None:
     text = ISS.read_text(encoding="utf-8-sig")
     m = re.search(r"^SetupIconFile=(.+)$", text, re.MULTILINE)
