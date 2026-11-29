@@ -412,7 +412,17 @@ def friendly_run_id(run_id: Optional[str]) -> str:
 
 
 def friendly_exception(exc: BaseException | None) -> str:
-    """带异常类型名时优先按类型给出可读提示。"""
+    """带异常类型名时优先按类型给出可读提示。
+
+    业务层主动抛出的 UserFacingError 消息已是清晰中文，直接透传正文
+    （仍经一次纯文本脱敏，防止夹带路径/内部标识）；其余异常按类型映射。
+    """
     if exc is None:
         return ""
+    from core.user_facing_error import UserFacingError
+
+    if isinstance(exc, UserFacingError):
+        # 不加 "ValueError:" 类型前缀，避免 _EXC_LINE_RE 把它替换成通用提示；
+        # friendly_error 对纯中文幂等，只清理可能混入的技术串。
+        return friendly_error(str(exc))
     return friendly_error(f"{type(exc).__name__}: {exc}")

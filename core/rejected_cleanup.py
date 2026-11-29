@@ -18,6 +18,7 @@ from pathlib import Path
 from core import admission
 from core.database import utc_now_iso
 from core.hashing import sha256_file
+from core.user_facing_error import UserFacingError
 
 _FILE_FIELDS = ("staging_file_path", "derived_file_path", "section_image_path", "organized_path", "official_file_path")
 _EXTENSIONS = {".dwg", ".dxf", ".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
@@ -45,11 +46,11 @@ class RejectedCleanupService:
             and not self.official.is_relative_to(self.pending)
         )
         if not (self.pending.is_relative_to(self.sandbox) or same_managed_root):
-            raise ValueError("驳回清理要求暂存目录位于受管理的数据目录内")
+            raise UserFacingError("驳回清理要求暂存目录位于受管理的数据目录内")
 
     def list_rejected(self, library_id):
         if library_id is None:
-            raise ValueError("请先选择当前图库")
+            raise UserFacingError("请先选择当前图库")
         with self.db.connect() as conn:
             return [dict(r) for r in conn.execute(
                 "SELECT * FROM drawings WHERE library_id=? AND review_status='rejected' ORDER BY id",
@@ -153,7 +154,7 @@ class RejectedCleanupService:
             return cache[path][1]
         units = json.loads(raw.decode("utf-8")).get("units", [])
         if not isinstance(units, list):
-            raise ValueError(f"拆分清单异常，保留此项: {path.name}")
+            raise UserFacingError(f"拆分清单异常，保留此项: {path.name}")
         paths = [(unit.get("unit_id"), {Path(unit[key]).resolve()
                   for key in ("output_file_path", "thumbnail_path") if unit.get(key)}) for unit in units]
         if cache is not None:
@@ -323,7 +324,7 @@ class RejectedCleanupService:
                     continue  # 上次可能已删除部分隔离文件。
                 # 永久删除前必须校验内容本身；size/mtime_ns 可被伪造，不能替代哈希。
                 if not dst.is_file() or sha256_file(dst) != item["sha256"]:
-                    raise ValueError(f"隔离文件内容改变，拒绝删除: {dst.name}")
+                    raise UserFacingError(f"隔离文件内容改变，拒绝删除: {dst.name}")
                 self._unlink_quarantined(dst)
             except Exception as exc:
                 errors.append(str(exc))
@@ -389,7 +390,7 @@ class RejectedCleanupService:
                                else plan.get("expected_review_status", "rejected"))
             if (not current or dict(current) != row or current["review_status"] != expected_status
                     or current["admission_status"] in {"approved","superseded"} or current["official_file_path"]):
-                raise ValueError("清理期间记录已变化或不再符合清理条件，已停止并退回文件")
+                raise UserFacingError("清理期间记录已变化或不再符合清理条件，已停止并退回文件")
         # 防止隔离文件之后出现新的共享关联；与 DELETE 保持同一写事务。
         # 此处仅复核路径的共享/归属，文件指纹已在准备阶段(clear_all/_paths)算过并写入 plan，
         # 无需对已隔离的大文件重复全量哈希；校验内容由 _purge 删除前强制哈希保证。
@@ -417,7 +418,7 @@ class RejectedCleanupService:
     def clear_blocked_run(self, library_id, agent_run_id):
         """显式清理一个已停止的 review_blocked 批次及其专属拆分产物/缓存。"""
         if library_id is None or not str(agent_run_id or "").strip():
-            raise ValueError("必须指定图库和 Agent 批次")
+            raise UserFacingError("必须指定图库和 Agent 批次")
         agent_run_id = str(agent_run_id).strip()
         result = {"deleted_records": 0, "deleted_files": 0, "pending_files": 0, "skipped": []}
         with self.admission.exclusive():
@@ -426,27 +427,27 @@ class RejectedCleanupService:
             with self.db.connect() as conn:
                 if conn.execute("SELECT 1 FROM tasks WHERE library_id=? AND status='running' LIMIT 1",
                                 (library_id,)).fetchone():
-                    raise ValueError("当前图库仍有处理任务运行，请等待结束后再清理")
+                    raise UserFacingError("当前图库仍有处理任务运行，请等待结束后再清理")
                 row = conn.execute(
                     "SELECT status FROM agent_tasks WHERE id=?", (agent_run_id,)
                 ).fetchone() if conn.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_tasks'"
                 ).fetchone() else None
                 if row and row["status"] in {"ready", "running"}:
-                    raise ValueError("Agent 批次仍在运行，禁止清理")
+                    raise UserFacingError("Agent 批次仍在运行，禁止清理")
                 rows = [dict(r) for r in conn.execute(
                     "SELECT * FROM drawings WHERE library_id=? AND agent_run_id=? ORDER BY id",
                     (library_id, agent_run_id))]
                 if not rows:
                     return result
                 if any(r["review_status"] != "review_blocked" for r in rows):
-                    raise ValueError("该批次包含非审校阻断记录，整批保留")
+                    raise UserFacingError("该批次包含非审校阻断记录，整批保留")
                 if any(r["admission_status"] == "approved" or r["official_file_path"] for r in rows):
                     raise PermissionError("该批次包含正式图库文件，禁止清理")
                 all_run_rows = [dict(r) for r in conn.execute(
                     "SELECT * FROM drawings WHERE agent_run_id=?", (agent_run_id,))]
                 if len(all_run_rows) != len(rows) or any(r["library_id"] != library_id for r in all_run_rows):
-                    raise ValueError("Agent 批次跨图库或记录不完整，整批保留")
+                    raise UserFacingError("Agent 批次跨图库或记录不完整，整批保留")
 
                 run_dirs = set()
                 m3_task_ids = set()
@@ -454,7 +455,7 @@ class RejectedCleanupService:
                     meta = admission.metadata(drawing)
                     raw_run = str(meta.get("sandbox_run_dir") or "").strip()
                     if not raw_run:
-                        raise ValueError("批次运行目录缺失，无法安全识别派生文件")
+                        raise UserFacingError("批次运行目录缺失，无法安全识别派生文件")
                     run_dir = Path(raw_run).resolve()
                     if not run_dir.is_relative_to(self.sandbox / "runs"):
                         raise PermissionError("批次运行目录不属于当前图库沙箱，整批保留")
@@ -462,12 +463,12 @@ class RejectedCleanupService:
                     if meta.get("m3_task_id"):
                         m3_task_ids.add(str(meta["m3_task_id"]))
                 if len(run_dirs) != 1 or len(m3_task_ids) > 1:
-                    raise ValueError("批次记录对应多个运行目录或 M3 任务，整批保留")
+                    raise UserFacingError("批次记录对应多个运行目录或 M3 任务，整批保留")
                 run_dir = next(iter(run_dirs))
                 m3_task_id = next(iter(m3_task_ids), run_dir.name)
                 m3_task = conn.execute("SELECT status FROM tasks WHERE id=?", (m3_task_id,)).fetchone()
                 if m3_task and m3_task["status"] == "running":
-                    raise ValueError("M3 拆分任务仍在运行，禁止清理")
+                    raise UserFacingError("M3 拆分任务仍在运行，禁止清理")
 
                 cache_dir = run_dir / "_staging" / "dxf_cache"
                 cache_files = []
@@ -490,7 +491,7 @@ class RejectedCleanupService:
             for i, item in enumerate(files):
                 src = Path(item["src"])
                 if src.stat().st_dev != target.stat().st_dev:
-                    raise ValueError("待清理文件与隔离目录不在同一卷，已保留")
+                    raise UserFacingError("待清理文件与隔离目录不在同一卷，已保留")
                 item["dst"] = str(target / f"{i:04d}{src.suffix}")
             state_key = "review_blocked_cleanup:" + operation_id
             plan = {"id": operation_id, "database": str(self.db.db_path.resolve()),
@@ -526,10 +527,10 @@ class RejectedCleanupService:
                        progress_cb=None):
         """只清理用户明确选中的未入库记录；不扩展到未选中的图组成员。"""
         if library_id is None:
-            raise ValueError("请先选择当前图库")
+            raise UserFacingError("请先选择当前图库")
         ids = {int(did) for did in drawing_ids}
         if not ids:
-            raise ValueError("请先勾选要删除的未入库图纸")
+            raise UserFacingError("请先勾选要删除的未入库图纸")
         return self.clear_all(library_id, selected_ids=ids, expected_versions=expected_versions,
                               expected_status=expected_status, progress_cb=progress_cb)
 
@@ -541,7 +542,7 @@ class RejectedCleanupService:
     def clear_void_groups(self, library_id, expected_versions, *, progress_cb=None):
         """Delete only fully confirmed void groups listed in the confirmation."""
         if not expected_versions:
-            raise ValueError("没有确认要删除的记录")
+            raise UserFacingError("没有确认要删除的记录")
         return self.clear_all(library_id, selected_ids=set(expected_versions),
                               expected_versions=expected_versions, expected_status="void", void_only=True,
                               progress_cb=progress_cb)
@@ -549,7 +550,7 @@ class RejectedCleanupService:
     def clear_all(self, library_id, *, selected_ids=None, expected_versions=None, expected_status=None,
                   progress_cb=None, void_only=False):
         if library_id is None:
-            raise ValueError("请先选择当前图库")
+            raise UserFacingError("请先选择当前图库")
         result = {"deleted_records": 0, "deleted_files": 0, "pending_files": 0, "skipped": []}
         with self.admission.exclusive(), self.db.connect() as conn:
             self._progress(progress_cb, 0, "正在检查上次清理是否完成…")
@@ -557,7 +558,7 @@ class RejectedCleanupService:
             result["pending_files"] = self._recover_locked()
             if conn.execute("SELECT 1 FROM tasks WHERE library_id=? AND status='running' LIMIT 1",
                             (library_id,)).fetchone():
-                raise ValueError("当前图库仍有处理任务运行，请等待结束后再清理")
+                raise UserFacingError("当前图库仍有处理任务运行，请等待结束后再清理")
             batch = {"manifests": {}}
             self._current_protection(conn, batch)
             self._progress(progress_cb, 5, "已准备文件保护清单")
@@ -571,7 +572,7 @@ class RejectedCleanupService:
                 for did in sorted(selected_ids):
                     row = conn.execute("SELECT id,library_id FROM drawings WHERE id=?", (did,)).fetchone()
                     if not row or row["library_id"] != library_id:
-                        raise ValueError("选择的图纸已不存在或不属于当前图库，请刷新后重试")
+                        raise UserFacingError("选择的图纸已不存在或不属于当前图库，请刷新后重试")
                     candidates.append(row)
             candidate_ids = {row["id"] for row in candidates}
             total_records = max(len(candidate_ids), 1)
@@ -590,11 +591,11 @@ class RejectedCleanupService:
                     span = end_pct - start_pct
                     if expected_versions is not None and any(r['id'] not in expected_versions
                             or r['version']!=expected_versions[r['id']] for r in rows):
-                        raise ValueError('图组已在确认后发生变化，本组未清理')
+                        raise UserFacingError('图组已在确认后发生变化，本组未清理')
                     if expected_status is not None and any(r['review_status']!=expected_status for r in rows):
-                        raise ValueError('图组不再全部属于已确认的清理状态，本组未清理')
+                        raise UserFacingError('图组不再全部属于已确认的清理状态，本组未清理')
                     if void_only and not all(self.is_deletable_void(row) for row in rows):
-                        raise ValueError('图组含未正式作废的成员，本组未删除')
+                        raise UserFacingError('图组含未正式作废的成员，本组未删除')
                     if selected_ids is None:
                         if any(r["review_status"] != "rejected" or r["library_id"] != library_id for r in rows):
                             raise PermissionError("图组含未驳回成员，已保留整个图组")
@@ -613,7 +614,7 @@ class RejectedCleanupService:
                     for i, item in enumerate(files):
                         src = Path(item["src"])
                         if src.stat().st_dev != target.stat().st_dev:
-                            raise ValueError("清理文件与隔离目录必须同卷，已保留此项")
+                            raise UserFacingError("清理文件与隔离目录必须同卷，已保留此项")
                         item["dst"] = str(target / f"{i:04d}{src.suffix}")
                     plan = {"id": operation_id, "database": str(self.db.db_path.resolve()),
                             "sandbox": str(self.sandbox), "state": "prepared", "created_at": utc_now_iso(),

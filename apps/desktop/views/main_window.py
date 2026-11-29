@@ -209,6 +209,7 @@ class MainWindow(QMainWindow):
             self.ctx,
             on_data_changed=self._on_review_data_changed,
             on_view_official=self._handle_view_review_result,
+            on_goto_ledger=self._handle_goto_ledger,
         )
         self.cross_fill_page = CrossFillPage(self.ctx)
         self.settings_page = SettingsPage(
@@ -367,6 +368,15 @@ class MainWindow(QMainWindow):
             agent_run_id="",
             reset_existing_filters=True,
         )
+
+    def _handle_goto_ledger(self) -> None:
+        """从审核页入库引导跳转到导入页的「导入历史图库」页签。"""
+        self.navigate_to("import", refresh=False)
+        try:
+            # 历史图库是第二个页签（见 ImportPage.mode_tabs）
+            self.import_page.mode_tabs.setCurrentIndex(1)
+        except Exception:
+            pass
 
     def _handle_goto_review_batch(
         self, run_id: str, target_drawing_id: Optional[int] = None

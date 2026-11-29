@@ -38,7 +38,9 @@ def _run_env_probe(out_path: str) -> int:
         pass
     if out_path:
         try:
-            Path(out_path).write_text(text, encoding="utf-8")
+            # 带 UTF-8 BOM：Inno Setup 安装向导按 ANSI 读取无 BOM 文件会乱码，
+            # 检测到 BOM 后才按 UTF-8 解码（已用最小 Inno 脚本实测）。
+            Path(out_path).write_text(text, encoding="utf-8-sig")
         except Exception:
             pass
     return 0

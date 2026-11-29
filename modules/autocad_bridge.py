@@ -95,6 +95,8 @@ def _terminate_process_tree(proc: "subprocess.Popen[bytes]", *, grace_seconds: f
                 capture_output=True,
                 timeout=max(5.0, grace_seconds + 2.0),
                 check=False,
+                # 超时强杀同样隐藏控制台，避免界面处理期间闪出黑窗
+                creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
             )
         except Exception:
             pass
@@ -203,8 +205,16 @@ class AcCoreConsoleRunner:
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
+                    # GUI 程序启动 accoreconsole 时必须隐藏控制台窗口：
+                    # CREATE_NO_WINDOW 阻止弹出 cmd 黑窗；CREATE_NEW_PROCESS_GROUP
+                    # 保留进程组语义，配合 _terminate_process_tree 整树回收。
                     creationflags=(
-                        subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+                        (
+                            subprocess.CREATE_NEW_PROCESS_GROUP
+                            | subprocess.CREATE_NO_WINDOW
+                        )
+                        if os.name == "nt"
+                        else 0
                     ),
                 )
             except FileNotFoundError:

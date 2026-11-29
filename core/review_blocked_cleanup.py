@@ -22,6 +22,7 @@ from core import admission
 from core.database import utc_now_iso
 from core.hashing import sha256_file
 from core.rejected_cleanup import RejectedCleanupService, removed_unit_key
+from core.user_facing_error import UserFacingError
 
 # 只处理这些字段指向的文件；source_file_path（个人目录）永不纳入
 _MANAGED_FILE_FIELDS = ("staging_file_path", "derived_file_path", "section_image_path")
@@ -39,7 +40,7 @@ class ReviewBlockedCleanupService(RejectedCleanupService):
     # --------------------------- 只读预览 ---------------------------
     def list_blocked(self, library_id: int) -> List[Dict[str, Any]]:
         if library_id is None:
-            raise ValueError("请先选择当前图库")
+            raise UserFacingError("请先选择当前图库")
         with self.db.connect() as conn:
             return [dict(r) for r in conn.execute(
                 f"SELECT * FROM drawings WHERE library_id=? AND {_BLOCKED_CONDITION} ORDER BY id",
@@ -90,7 +91,7 @@ class ReviewBlockedCleanupService(RejectedCleanupService):
         progress_cb: Optional[Callable[[int, str], None]] = None,
     ) -> Dict[str, Any]:
         if library_id is None:
-            raise ValueError("请先选择当前图库")
+            raise UserFacingError("请先选择当前图库")
 
         def progress(pct: int, text: str) -> None:
             if progress_cb:
@@ -101,7 +102,7 @@ class ReviewBlockedCleanupService(RejectedCleanupService):
             if conn.execute(
                 "SELECT 1 FROM tasks WHERE library_id=? AND status='running' LIMIT 1", (library_id,)
             ).fetchone():
-                raise ValueError("当前图库仍有处理任务运行，请等待结束后再清理")
+                raise UserFacingError("当前图库仍有处理任务运行，请等待结束后再清理")
 
             rows = [dict(r) for r in conn.execute(
                 f"SELECT * FROM drawings WHERE library_id=? AND {_BLOCKED_CONDITION} ORDER BY id",
@@ -115,7 +116,7 @@ class ReviewBlockedCleanupService(RejectedCleanupService):
             if expected_versions is not None:
                 current = {int(r["id"]): int(r["version"]) for r in rows}
                 if current != {int(k): int(v) for k, v in expected_versions.items()}:
-                    raise ValueError("审校阻断列表在确认后发生变化，请重新预览后再清理")
+                    raise UserFacingError("审校阻断列表在确认后发生变化，请重新预览后再清理")
 
             ids = [int(r["id"]) for r in rows]
             placeholders = ",".join("?" for _ in ids)
@@ -150,7 +151,7 @@ class ReviewBlockedCleanupService(RejectedCleanupService):
                         st = src.stat()
                         dst = target / f"{r['id']}_{key}_{uuid.uuid4().hex[:8]}{src.suffix}"
                         if src.stat().st_dev != target.stat().st_dev:
-                            raise ValueError("文件与隔离目录不在同一磁盘分区")
+                            raise UserFacingError("文件与隔离目录不在同一磁盘分区")
                         src.replace(dst)
                         files.append({"src": raw, "dst": str(dst), "sha256": digest,
                                       "size": st.st_size, "mtime_ns": st.st_mtime_ns,
@@ -195,7 +196,7 @@ class ReviewBlockedCleanupService(RejectedCleanupService):
                             or current["review_status"] != "review_blocked"
                             or current["admission_status"] != "failed"
                             or current["official_file_path"]):
-                        raise ValueError("清理期间记录已变化，已停止并保留隔离文件")
+                        raise UserFacingError("清理期间记录已变化，已停止并保留隔离文件")
                 # 写墓碑，防止已删单元被再次导入时复活（与驳回清理一致）
                 for row in rows:
                     if row["agent_run_id"] and row["unit_id"]:

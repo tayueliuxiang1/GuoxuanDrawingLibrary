@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PySide6.QtWidgets import (
@@ -25,11 +26,15 @@ class FirstRunDialog(QDialog):
         parent=None,
         autocad_warning: str = "",
         env_probe_lines: list[str] | None = None,
+        default_official_library: str = "",
+        default_ledger_xls: str = "",
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("国轩图库管理系统 — 首次启动数据根目录设置")
-        self.setMinimumWidth(560)
+        self.setWindowTitle("国轩图库管理系统 — 首次启动设置")
+        self.setMinimumWidth(600)
         self.selected_root: str = default_root
+        self.selected_official_library: str = default_official_library
+        self.selected_ledger_xls: str = default_ledger_xls
 
         layout = QVBoxLayout(self)
         layout.setSpacing(14)
@@ -71,6 +76,30 @@ class FirstRunDialog(QDialog):
         row.addWidget(browse_btn)
         layout.addLayout(row)
 
+        # 正式入库目录：图纸审核通过后归档的目标文件夹，默认桌面
+        official_hint = QLabel("正式入库目录（图纸审核通过后归档到这里）：")
+        official_hint.setObjectName("MutedText")
+        layout.addWidget(official_hint)
+        official_row = QHBoxLayout()
+        self.official_edit = QLineEdit(default_official_library)
+        official_browse = QPushButton("浏览目录...")
+        official_browse.clicked.connect(self._browse_official)
+        official_row.addWidget(self.official_edit, 1)
+        official_row.addWidget(official_browse)
+        layout.addLayout(official_row)
+
+        # 历史总账 XLS：入库回写用，默认桌面（可留空，之后在导入页选择）
+        ledger_hint = QLabel("历史总账 Excel（.xls，用于入库回写；可稍后在导入页选择）：")
+        ledger_hint.setObjectName("MutedText")
+        layout.addWidget(ledger_hint)
+        ledger_row = QHBoxLayout()
+        self.ledger_edit = QLineEdit(default_ledger_xls)
+        ledger_browse = QPushButton("浏览文件...")
+        ledger_browse.clicked.connect(self._browse_ledger)
+        ledger_row.addWidget(self.ledger_edit, 1)
+        ledger_row.addWidget(ledger_browse)
+        layout.addLayout(ledger_row)
+
         btn_row = QHBoxLayout()
         btn_row.addStretch()
         confirm_btn = QPushButton("确认并进入工作台")
@@ -79,6 +108,19 @@ class FirstRunDialog(QDialog):
         btn_row.addWidget(confirm_btn)
         layout.addLayout(btn_row)
 
+    @staticmethod
+    def _desktop_path() -> str:
+        """返回桌面路径（兼容 OneDrive 重定向），找不到时退回用户主目录。"""
+        desktop = Path.home() / "Desktop"
+        if desktop.is_dir():
+            return str(desktop)
+        onedrive = os.environ.get("OneDrive", "").strip()
+        if onedrive:
+            od = Path(onedrive) / "Desktop"
+            if od.is_dir():
+                return str(od)
+        return str(Path.home())
+
     def _browse(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
             self, "选择数据根目录", self.path_edit.text() or str(Path.home())
@@ -86,9 +128,33 @@ class FirstRunDialog(QDialog):
         if chosen:
             self.path_edit.setText(chosen)
 
+    def _browse_official(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self, "选择正式入库目录", self.official_edit.text() or self._desktop_path()
+        )
+        if chosen:
+            self.official_edit.setText(chosen)
+
+    def _browse_ledger(self) -> None:
+        chosen, _ = QFileDialog.getOpenFileName(
+            self,
+            "选择历史总账 Excel",
+            self.ledger_edit.text() or self._desktop_path(),
+            "Excel 文件 (*.xls *.xlsx *.xlsm)",
+        )
+        if chosen:
+            self.ledger_edit.setText(chosen)
+
     def _confirm(self) -> None:
         text = self.path_edit.text().strip()
         if text:
             self.selected_root = text
             Path(self.selected_root).mkdir(parents=True, exist_ok=True)
-            self.accept()
+        self.selected_official_library = self.official_edit.text().strip()
+        if self.selected_official_library:
+            try:
+                Path(self.selected_official_library).mkdir(parents=True, exist_ok=True)
+            except Exception:
+                pass
+        self.selected_ledger_xls = self.ledger_edit.text().strip()
+        self.accept()

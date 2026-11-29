@@ -66,5 +66,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="env_probe_tool_rel",
+    name="env_probe_tool_rel3",
 )

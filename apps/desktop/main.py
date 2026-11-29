@@ -83,16 +83,66 @@ def create_application(
             _env_lines = format_setup_probe_lines(collect_environment_report(ctx.settings))
         except Exception:
             _env_lines = None
+        # 正式入库目录与历史总账默认指向桌面（兼容 OneDrive 重定向）
+        _desktop = ctx.project_root.parent  # 兜底，下面会优先用真实桌面
+        try:
+            _desk = Path.home() / "Desktop"
+            if _desk.is_dir():
+                _desktop = _desk
+            else:
+                import os
+
+                _od = os.environ.get("OneDrive", "").strip()
+                if _od and (Path(_od) / "Desktop").is_dir():
+                    _desktop = Path(_od) / "Desktop"
+        except Exception:
+            pass
+        _default_official = str(Path(_desktop) / "国轩图库_正式入库")
+        _default_ledger = ""
+
         dlg = FirstRunDialog(
             default_root=default_root,
             autocad_warning=_cad_warning,
             env_probe_lines=_env_lines,
+            default_official_library=ctx.settings.paths.official_library or _default_official,
+            default_ledger_xls=ctx.db.get_state("last_ledger_excel_path", "") or _default_ledger,
         )
         if dlg.exec():
             ctx.settings.app.data_root = dlg.selected_root
             ctx.settings.app.first_run_completed = True
+            # 正式入库目录：既写入配置（下次启动生效），也立即更新运行时 ctx
+            if dlg.selected_official_library:
+                ctx.settings.paths.official_library = dlg.selected_official_library
+                try:
+                    ctx.official_library_dir = dlg.selected_official_library
+                except Exception:
+                    pass
+            if dlg.selected_ledger_xls:
+                ctx.db.set_state("last_ledger_excel_path", dlg.selected_ledger_xls)
             ctx.config_manager.save_local(ctx.settings)
             ctx.db.set_state("data_root", dlg.selected_root)
+
+    # 启动时自动重定位失效的源文件路径：安装包换机器/移动图纸后，
+    # source_file_path 存的旧绝对路径会失效，导致独立审校误判"源文件不存在"
+    # 而把图纸锁成审核阻断。按 source_name + SHA256 校验后仅更新路径字段。
+    # 失败绝不阻断启动（relocate_broken_sources 内部已吞异常）。
+    if not ctx.is_isolated_db:
+        try:
+            from core.source_relocator import relocate_broken_sources
+
+            _reloc = relocate_broken_sources(
+                ctx.db,
+                data_root=ctx.settings.app.data_root or str(ctx.project_root),
+                audit_dir=ctx.logs_dir,
+            )
+            if _reloc.relocated:
+                ctx.logger.info(
+                    "源文件路径自动重定位：%s 项已恢复，%s 项解除阻断重新待审",
+                    _reloc.relocated,
+                    _reloc.re_reviewed,
+                )
+        except Exception:
+            pass
 
     win = MainWindow(ctx)
     return app, win, ctx

@@ -795,12 +795,14 @@ class ReviewPage(QWidget):
         *,
         file_opener: Optional[Callable[[Path], None]] = None,
         on_view_official: Optional[Callable[[int], None]] = None,
+        on_goto_ledger: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(parent)
         self.ctx = ctx
         self.on_data_changed = on_data_changed
         self.file_opener = file_opener
         self.on_view_official=on_view_official
+        self.on_goto_ledger = on_goto_ledger
         self._last_approved_id=None
 
         self._current_drawing_id: Optional[int] = None
@@ -915,6 +917,14 @@ class ReviewPage(QWidget):
         head.addWidget(self.batch_confirm_btn)
         head.addWidget(self.link_group_btn)
         head.addWidget(refresh_btn)
+        # 入库前置引导：未导入历史总账时入库按钮会灰掉，这里给出明确原因与一键跳转，
+        # 避免使用者只看到灰按钮却不知道下一步做什么。
+        self.ledger_hint_lbl = QLabel("")
+        self.ledger_hint_lbl.setObjectName("WarningText")
+        self.ledger_hint_lbl.setOpenExternalLinks(False)
+        self.ledger_hint_lbl.linkActivated.connect(self._on_ledger_hint_clicked)
+        self.ledger_hint_lbl.setVisible(False)
+        head.addWidget(self.ledger_hint_lbl)
         head.addStretch()
 
         # 低频动作收进「更多操作」菜单；对象属性名保留，状态机与测试引用不变。
@@ -3417,11 +3427,25 @@ class ReviewPage(QWidget):
         self.batch_confirm_btn.setText(f"入库所选（{len(selected)}）")
         self.batch_confirm_btn.setEnabled(bool(selected) and not running and not reason)
         self.batch_confirm_btn.setToolTip(reason or ("请先勾选图纸" if not selected else "先检查并确认，关联文件将按图组一起入库"))
+        # 入库被前置条件挡住时，明确告诉用户卡在哪、怎么解除
+        if reason and self.on_goto_ledger is not None:
+            self.ledger_hint_lbl.setText(
+                f'<a href="goto_ledger" style="color:#c0392b;">⚠ {reason} · 点此去导入</a>'
+            )
+            self.ledger_hint_lbl.setVisible(True)
+        else:
+            self.ledger_hint_lbl.clear()
+            self.ledger_hint_lbl.setVisible(False)
         self.save_confirmed_btn.setText(f"全库预确认入库（{count}）")
         self.save_confirmed_btn.setEnabled(bool(count) and not running and not reason)
         self.save_confirmed_btn.setToolTip(reason or ("当前无预确认图纸" if not count else "范围：当前图库全部批次；执行前显示检查清单"))
         self.link_group_btn.setEnabled(len(selected)>=2 and not running)
         self.link_group_btn.setToolTip("至少勾选两个文件，核对图号和文件角色后关联" if len(selected)<2 else "关联后审核及作废操作将处理整组")
+
+    def _on_ledger_hint_clicked(self, _link: str) -> None:
+        """点击入库前置引导：跳转到导入页的「导入历史图库」。"""
+        if self.on_goto_ledger is not None:
+            self.on_goto_ledger()
 
     def view_official_result(self):
         if self._last_approved_id is not None and self.on_view_official:

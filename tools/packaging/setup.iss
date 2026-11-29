@@ -10,12 +10,12 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.3"
+#define MyAppVersion "0.1.4"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v114"
-#define ProbeSourceDir "..\..\dist\env_probe_tool_rel"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v116"
+#define ProbeSourceDir "..\..\dist\env_probe_tool_rel3"
 
 [Setup]
 AppId={{A7E3C1D5-6F42-4B8E-9D31-5C0A7E2F4B90}

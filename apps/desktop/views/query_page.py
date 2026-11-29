@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
 from apps.desktop.context import AppContext
 from apps.desktop.error_display import friendly_error, friendly_exception
 from core.issue_labels import origin_zone_cn, split_location_brief
+from core.user_facing_error import UserFacingError
 from apps.desktop.views.read_jobs import LatestRead
 from apps.desktop.views.review_reads import ReviewReadCache
 from apps.desktop.widgets.toast_banner import show_toast
@@ -416,11 +417,11 @@ class _VoidRecordsDialog(QDialog):
                 group = self.db.get_drawing_group(drawing_id)
                 if not group or any(row["library_id"] != self.library_id
                                     or not self.cleanup_service.is_deletable_void(row) for row in group):
-                    raise ValueError("图纸已变化，或图组里还有未作废成员。")
+                    raise UserFacingError("图纸已变化，或图组里还有未作废成员。")
                 if any(row["id"] not in versions for row in group):
-                    raise ValueError("图组未勾选完整，请清空筛选并勾选全部关联图纸。")
+                    raise UserFacingError("图组未勾选完整，请清空筛选并勾选全部关联图纸。")
                 if any(row["version"] != versions[row["id"]] for row in group):
-                    raise ValueError("图纸已更新，请重新勾选。")
+                    raise UserFacingError("图纸已更新，请重新勾选。")
                 checked.update(row["id"] for row in group)
         except Exception as error:
             QMessageBox.warning(self, "无法删除", friendly_exception(error))

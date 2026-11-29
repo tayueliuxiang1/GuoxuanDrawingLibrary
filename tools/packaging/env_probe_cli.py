@@ -46,7 +46,10 @@ def main() -> int:
     # 文件写入是主通道（安装向导读它），必须先做；stdout 仅调试用
     if args.out:
         try:
-            Path(args.out).write_text(text, encoding="utf-8")
+            # 关键：Inno Setup 6 的 TStringList.LoadFromFile 对无 BOM 文件按系统
+            # ANSI(GBK) 解码，会把 UTF-8 中文显示成"澶栭儴"乱码。写入时带 UTF-8 BOM，
+            # Inno 检测到 BOM 后按 UTF-8 解码，安装自检页中文即正常（已实测验证）。
+            Path(args.out).write_text(text, encoding="utf-8-sig")
         except Exception:
             pass
     try:
