@@ -10,11 +10,11 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.2"
+#define MyAppVersion "0.1.3"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v113"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v114"
 #define ProbeSourceDir "..\..\dist\env_probe_tool_rel"
 
 [Setup]
@@ -22,7 +22,8 @@ AppId={{A7E3C1D5-6F42-4B8E-9D31-5C0A7E2F4B90}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\GuoxuanDrawingLibrary
+; 安装到用户文档目录：每用户独立、普通权限可写（图纸入库需写库），无需管理员
+DefaultDirName={userdocs}\GuoxuanDrawingLibrary
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=
@@ -32,8 +33,7 @@ SetupIconFile=
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=admin
-ArchitecturesInstallIn64BitMode=x64
+PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Languages]

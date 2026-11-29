@@ -300,7 +300,7 @@ class AcCoreConsoleRunner:
             if res.timed_out or res.returncode != 0 or not local_dxf.is_file():
                 return DwgDiagnostic(
                     ok=False,
-                    error_message="AutoCAD 2027 无法正常打开或导出 DXF（可能文件损坏或内部异常）",
+                    error_message="AutoCAD 无法正常打开或导出 DXF（可能文件损坏或版本不兼容或内部异常）",
                     stdout_preview=res.stdout_preview,
                 )
 

@@ -410,7 +410,7 @@ class DwgSplitter:
                         anomaly_flags=["autocad_unavailable"],
                         review_status="pending_review",
                         integrity_ok=False,
-                        error_message="未检测到 AutoCAD 2027 accoreconsole.exe",
+                        error_message="未检测到 accoreconsole.exe，请确认已安装 AutoCAD（任意版本均可）或在设置页重新探测",
                     )
                 ], filtered
 
