@@ -139,7 +139,7 @@ def drawing_overviews(
             'source_file_path','derived_file_path','staging_file_path','official_file_path','organized_path','organized_status',
             'file_format','review_status','admission_status','void_status','is_countersigned','section_image_path']
     keys=(
-        'admission_group','extracted_material','material_conflict','material_variants',
+        'admission_group','ledger_admission','extracted_material','material_conflict','material_variants',
         'material_observations','anomaly_flags','integrity_ok','profile_dimensions','manual_confirmed_dimensions'
     )
     pairs=','.join(f"'{key}',json_extract({safe},'$.{key}')" for key in keys)

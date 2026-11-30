@@ -152,3 +152,70 @@ def test_make_release_checks_remote_branch_matches_head(monkeypatch):
     make_release.check_branch_head("tok", "https://api.github.com/repos/owner/repo", "main", "abc123")
     with pytest.raises(SystemExit, match="远端分支 main"):
         make_release.check_branch_head("tok", "https://api.github.com/repos/owner/repo", "main", "def456")
+
+
+@pytest.mark.parametrize("with_ledger_admission, expected_row", [
+    (True, 393),
+    (False, 393),
+])
+def test_query_real_db_folds_dwg_and_pdf_with_matched_ledger_row(tmp_path, with_ledger_admission, expected_row):
+    import json
+    from core.database import DatabaseManager
+
+    db = DatabaseManager(tmp_path / "query_fold.db")
+    db.initialize()
+    lib_id = db.create_library("GX", "主库", str(tmp_path))
+    workbook = str(tmp_path / "ledger.xls")
+    dwg_path = str(tmp_path / "OfficialLibrary" / "AP-DJ2413-01.dwg")
+    pdf_path = str(tmp_path / "OfficialLibrary" / "AP-DJ2413-01会签.pdf")
+    meta = {"admission_group": {"id": "g1", "member_ids": [1, 2]}}
+    if with_ledger_admission:
+        meta["ledger_admission"] = {"workbook": workbook, "sheet": "Sheet1", "row": expected_row}
+
+    with db.connect() as conn:
+        for idx, (fmt, is_cs, dst) in enumerate([("dwg", 0, dwg_path), ("pdf", 1, pdf_path)], 1):
+            conn.execute(
+                """
+                INSERT INTO drawings (
+                    library_id, agent_run_id, unit_id, drawing_no, drawing_title,
+                    source_file_path, source_sha256, derived_file_path, official_file_path,
+                    file_format, is_countersigned, review_status, admission_status,
+                    void_status, metadata_json, created_at, updated_at
+                ) VALUES (?, 'run1', ?, 'AP-DJ2413-01', '前边框型材', ?, ?, ?, ?, ?, ?, 'confirmed', 'approved', 'valid', ?, '2026-11-30', '2026-11-30')
+                """,
+                (lib_id, f"u{idx}", dst, f"sha{idx}", dst, dst, fmt, is_cs, json.dumps(meta)),
+            )
+    db.save_ledger_import(
+        library_id=lib_id,
+        workbook_path=workbook,
+        workbook_sha256="wbsha",
+        drawing_dir_path=str(tmp_path / "OfficialLibrary"),
+        records=[{
+            "sheet_name": "Sheet1",
+            "row_index": expected_row,
+            "raw_drawing_no": "AP-DJ2413-01",
+            "normalized_drawing_no": "AP-DJ2413-01",
+            "drawing_title": "前边框型材",
+            "material": "AL6061-T6",
+            "matched_file_types": "dwg+会签",
+            "matched_file_count": 2,
+            "match_status": "已匹配",
+            "links": [
+                {"file_name": "AP-DJ2413-01.dwg", "file_path": dwg_path, "file_ext": ".dwg", "file_role": "cad"},
+                {"file_name": "AP-DJ2413-01会签.pdf", "file_path": pdf_path, "file_ext": ".pdf", "file_role": "countersign", "is_countersigned": True},
+            ],
+        }],
+        images=[],
+        unlinked_files=[],
+    )
+    page = SimpleNamespace(ctx=SimpleNamespace(db=db))
+    page._build_unified_entries = lambda req: QueryPage._build_unified_entries(page, req)
+    result = QueryPage._collect_query(page, {
+        "library_id": lib_id, "keyword": "", "source": "all", "status": "all", "material": "all",
+        "batch": None, "deep": False, "width_min": None, "width_max": None,
+        "height_min": None, "height_max": None, "refresh_context": False,
+    })
+    entries = result["entries"]
+    assert [e["entry_type"] for e in entries] == ["library"]
+    assert entries[0]["linked_ledger"] == {"sheet_name": "Sheet1", "row_index": expected_row}
+    assert entries[0]["status_text"].endswith("总账已匹配")

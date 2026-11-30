@@ -122,6 +122,29 @@ def _library_ledger_key(entry):
     return next(iter(keys)) if len(keys) == 1 else None
 
 
+def _entry_official_paths(entry):
+    paths = set()
+    for drawing in entry.get("items") or ():
+        for col in ("official_file_path", "organized_path", "derived_file_path"):
+            raw = str(drawing.get(col) or "").strip()
+            if raw:
+                paths.add(ntpath.normcase(ntpath.normpath(raw)))
+    return paths
+
+
+def _has_conflicting_ledger_binding(entry, workbook, sheet, row, norm_no):
+    expected = _ledger_row_key(workbook, sheet, row, norm_no)
+    for drawing in entry.get("items") or ():
+        binding = _parse_meta(drawing.get("metadata_json")).get("ledger_admission")
+        if isinstance(binding, dict) and binding:
+            actual = _ledger_row_key(
+                binding.get("workbook"), binding.get("sheet"), binding.get("row"), drawing.get("drawing_no")
+            )
+            if actual is None or expected is None or actual != expected:
+                return True
+    return False
+
+
 class _LedgerAuxDialog(QDialog):
     """按需打开的辅助排查弹窗（未关联总账文件 / 嵌图锚点异常），不占用主界面空间。"""
 
@@ -1425,11 +1448,29 @@ class QueryPage(QWidget):
         # 2. 加载历史总账只读记录（非批次聚焦时显示）
         if not request['batch'] and src_scope in ("all", "ledger") and request['latest_id'] is not None:
             bound_entries = {}
+            path_to_entries: Dict[str, List[Dict[str, Any]]] = {}
+            record_links: Dict[int, set[str]] = {}
             if src_scope == "all":
                 for entry in entries:
                     key = _library_ledger_key(entry)
                     if key is not None:
                         bound_entries.setdefault(key, []).append(entry)
+                    for fp in _entry_official_paths(entry):
+                        path_to_entries.setdefault(fp, []).append(entry)
+                if path_to_entries:
+                    try:
+                        with self.ctx.db.connect() as conn:
+                            for rec_id, fp_raw in conn.execute(
+                                "SELECT record_id, file_path FROM ledger_file_links WHERE import_id=?",
+                                (request['latest_id'],),
+                            ):
+                                fp = str(fp_raw or "").strip()
+                                if fp:
+                                    record_links.setdefault(int(rec_id), set()).add(
+                                        ntpath.normcase(ntpath.normpath(fp))
+                                    )
+                    except Exception:
+                        record_links = {}
             led_rows = ledger_overviews(
                 self.ctx.db, request['latest_id'], mat_key, request['deep'],
                 width_min=w_min, width_max=w_max, height_min=h_min, height_max=h_max
@@ -1466,17 +1507,36 @@ class QueryPage(QWidget):
                 elif st_key == "abnormal" and match_st != "未找到对应图纸":
                     continue
 
-                if match_st == "已匹配" and not has_dup and not has_mc and bound_entries:
+                if match_st == "已匹配" and not has_dup and not has_mc and src_scope == "all":
                     key = _ledger_row_key(
                         request.get('latest_workbook'), rec.get('sheet_name'), rec.get('row_index'), norm_no,
                     )
                     linked = bound_entries.get(key, [])
-                    if len(linked) == 1 and "linked_ledger" not in linked[0]:
-                        entry = linked[0]
-                        entry["linked_ledger"] = {
+                    target_entry = linked[0] if (len(linked) == 1 and "linked_ledger" not in linked[0]) else None
+                    if target_entry is None and rec.get("id") is not None:
+                        lpaths = record_links.get(int(rec["id"]), set())
+                        if lpaths:
+                            candidates: Dict[int, Dict[str, Any]] = {}
+                            for lp in lpaths:
+                                for cand in path_to_entries.get(lp, ()):
+                                    candidates[id(cand)] = cand
+                            if len(candidates) == 1:
+                                cand = next(iter(candidates.values()))
+                                cand_paths = _entry_official_paths(cand)
+                                if (
+                                    "linked_ledger" not in cand
+                                    and normalize_drawing_no(cand.get("drawing_no") or "") == norm_no
+                                    and lpaths.issubset(cand_paths)
+                                    and not _has_conflicting_ledger_binding(
+                                        cand, request.get('latest_workbook'), rec.get('sheet_name'), rec.get('row_index'), norm_no
+                                    )
+                                ):
+                                    target_entry = cand
+                    if target_entry is not None:
+                        target_entry["linked_ledger"] = {
                             "sheet_name": rec["sheet_name"], "row_index": rec["row_index"],
                         }
-                        entry["status_text"] += " · 总账已匹配"
+                        target_entry["status_text"] += " · 总账已匹配"
                         continue
 
                 tags: List[str] = [f"总账{match_st}"]
