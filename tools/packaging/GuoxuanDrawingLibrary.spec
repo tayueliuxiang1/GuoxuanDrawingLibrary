@@ -178,5 +178,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_v123",
+    name="GuoxuanDrawingLibrary_v124",
 )

@@ -111,6 +111,30 @@ def snapshot(path):
         book.release_resources()
 
 
+def classify_stream_change(before_streams, after_streams, picture_touched):
+    """判定总账私有图片流（ETCellImageData/ETExtData）的变化能否接受。
+
+    返回 (是否放行, 差异)。规则：
+      * 没变化 → 放行；
+      * 原有流消失 → 拒绝，那才是真的丢了 WPS 内嵌图；
+      * 本次没动过任何图片却出现流变化 → 拒绝，与插图无关的变化不应发生；
+      * 其余（插图后新增/改写私有流）→ 放行，并把差异交给调用方记进回执。
+    """
+    if before_streams == after_streams:
+        return True, {}
+    lost = sorted(set(before_streams) - set(after_streams))
+    added = sorted(set(after_streams) - set(before_streams))
+    rewritten = sorted(k for k in set(before_streams) & set(after_streams)
+                       if before_streams[k] != after_streams[k])
+    detail = ("旧 " + ("、".join(f"{k}={len(before_streams[k])}B" for k in sorted(before_streams)) or "无")
+              + "；新 " + ("、".join(f"{k}={len(after_streams[k])}B" for k in sorted(after_streams)) or "无"))
+    diff = {"lost": lost, "added": added, "rewritten": rewritten, "detail": detail}
+    if lost or not picture_touched:
+        return False, diff
+    diff.pop("lost")
+    return True, diff
+
+
 def supplement_existing(sheets, values):
     """同编号不同文件类型只补空白字段，不覆盖历史业务内容和图片。"""
     headers = [(name, r, cells) for name, cells, _ in sheets
@@ -358,6 +382,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                 cell = None
         image_name = None
         anchor_corrected = False
+        picture_stream_change = None
         if replace_section and (section_image or section_from_workbook):
             # 仅处理目标行 E 列锚定的普通图片，跨行/跨列及 WPS 私有图像不猜测替换。
             if edit_row is None:
@@ -472,8 +497,19 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         gc.collect()
         pythoncom.CoUninitialize()
     after, after_streams = snapshot(path)
-    if streams != after_streams or [s[0] for s in before] != [s[0] for s in after]:
-        raise ValueError("总账旧图片索引或工作表变化，禁止写回")
+    sheet_before = [s[0] for s in before]
+    sheet_after = [s[0] for s in after]
+    if sheet_before != sheet_after:
+        raise ValueError(
+            f"总账工作表名单变化，禁止写回（原 {sheet_before} → 现 {sheet_after}）")
+    if streams != after_streams:
+        # 现场证据（2026-11-30，测试机只装 WPS、无 Excel）：向一张本来没有图片的总账插入
+        # 第一张截面图后，WPS 会新建/改写自己的私有图片流，键值对随之变化。本闸门初衷是
+        # 拦"旧图片被抹掉"，新增流并不是数据丢失；原有流消失或本次没动过图片才拒绝。
+        allowed, diff = classify_stream_change(streams, after_streams, bool(image_name or replace_section))
+        if not allowed:
+            raise ValueError(f"总账私有图片流变化，禁止写回（{diff['detail']}）")
+        picture_stream_change = diff
     for (oldname, oldcells, merges), (_, newcells, newmerges) in zip(before, after):
         if merges != newmerges or any(newcells.get(k) != v for k, v in oldcells.items()
             if not (edit_row is not None and oldname == name and k[0]+1 == next_row and k[1] in columns)):
@@ -492,6 +528,9 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
     if anchor_corrected:
         # 保存后 Excel 把图重新锚到了别的行，已按坐标纠回目标单元格。
         receipt['section_anchor_corrected'] = True
+    if picture_stream_change:
+        # WPS 在插图后改写私有流属正常，但必须留痕：事后能判断它有没有吞掉旧的内嵌图。
+        receipt['section_stream_change'] = picture_stream_change
     if supplement_values is not None:
         receipt['values'] = list(values)
     return receipt
