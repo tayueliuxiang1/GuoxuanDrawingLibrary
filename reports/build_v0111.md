@@ -103,4 +103,14 @@ RELEASE: HOLD —— 等待文档 docs/真机验收清单_安装升级卸载.md 
 - 已补齐 `reports/v0111_sha256.txt`。在仓库根目录执行 `sha256sum -c reports/v0111_sha256.txt`，返回 `installer/GuoxuanDrawingLibrary_Setup_v0.1.11.exe: OK`。包体 195,825,863 字节，安装日志第 708 行是唯一的空库压缩记录，第 794 行记录编译完成。
 - 复读 JUnit，品牌检查 9 通过，定向测试 29 通过，全量单元测试 501 通过、2 跳过、0 失败。
 
-RELEASE: HOLD —— 等待文档 docs/真机验收清单_安装升级卸载.md 的 A/C/E 三项人工验收通过
+## 发布记录
+
+`v0.1.11` 已公开发布：Release id `462959610`，tag 指向 `3680035`，资产 2 个
+（`GuoxuanDrawingLibrary_Setup_v0.1.11.exe` 195,825,863 B、`check_section_anchor.ps1` 5,830 B）。
+平台回执的资产 digest 为 `sha256:e8b87a043459a0031c735163aafb899a9f966b5cd5c5e03cc9cfccb2670ce973`，与本地文件逐字节一致。
+
+**发布前未执行真机验收**（A/C/E 三项），属记录在案的偏离：按用户 2026-11-30 13:40 的明确指示直接发布。
+待补验：覆盖升级后 `unins000.dat` 不含删库条目、卸载后库与日志仍在、库被改名时安装被拦。
+
+本机对 `releases/download/...` 的匿名请求被中断（`RemoteDisconnected`，与此前 `curl` 退出码 000 一致），
+因此「外部可匿名下载」这一条本次未能在本机验证；上传完整性以平台 digest 为准。
