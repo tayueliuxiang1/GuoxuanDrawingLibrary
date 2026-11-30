@@ -95,6 +95,12 @@ RELEASE: HOLD —— 等待文档 docs/真机验收清单_安装升级卸载.md 
   右键属性看不到版本。运维只能靠界面或安装包名判断版本。建议在 spec 增加 `version=` 版本文件，
   随 v0.1.12 一起做（需重新构建 + 重新编译，约 7 分钟）。
 
-RELEASE: HOLD —— 等待文档 docs/真机验收清单_安装升级卸载.md 的 A/C/E 三项人工验收通过
-
 （文首那行 HOLD 是首次执行停在 S0 时的历史记录，保留不动。）
+
+## 交付复核
+
+- `git ls-remote origin refs/heads/main` 返回 `be902d7de617fb3f64a317892db25a3e39d4e124`，与复核时的本地 HEAD 一致。复核沿用已经构建的安装包。
+- 已补齐 `reports/v0111_sha256.txt`。在仓库根目录执行 `sha256sum -c reports/v0111_sha256.txt`，返回 `installer/GuoxuanDrawingLibrary_Setup_v0.1.11.exe: OK`。包体 195,825,863 字节，安装日志第 708 行是唯一的空库压缩记录，第 794 行记录编译完成。
+- 复读 JUnit，品牌检查 9 通过，定向测试 29 通过，全量单元测试 501 通过、2 跳过、0 失败。
+
+RELEASE: HOLD —— 等待文档 docs/真机验收清单_安装升级卸载.md 的 A/C/E 三项人工验收通过
