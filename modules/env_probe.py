@@ -258,6 +258,43 @@ def collect_environment_report(settings: Settings) -> EnvironmentReport:
     )
 
 
+def installer_probe_lines(settings: Settings, autocad_sources: dict[str, str]) -> list[str]:
+    """为安装页检查功能所需的外部组件，不启动 AutoCAD 或 Excel。"""
+    acad = Path(settings.autocad.acad_exe_path)
+    console = Path(settings.autocad.accoreconsole_path)
+    acad_found, console_found = acad.is_file(), console.is_file()
+    source_path = console if console_found else acad
+    year = parse_autocad_year(source_path) if acad_found or console_found else None
+    version = f" AutoCAD {year}" if year else " AutoCAD"
+    excel = bool(_check_com_progid(settings.excel.com_prog_id))
+    if acad_found and console_found:
+        cad_status = f"已找到{version}及批处理组件"
+    elif acad_found:
+        cad_status = f"已找到{version}，缺少批处理组件，DWG 拆分与预览可能受影响"
+    elif console_found:
+        cad_status = f"已找到{version}批处理组件，未找到主程序，部分 CAD 功能可能受影响"
+    else:
+        cad_status = "未找到 AutoCAD，DWG 拆分与预览受影响"
+    excel_status = ("已找到 Excel 自动化注册信息"
+                    if excel else "未找到 Excel 自动化注册信息，XLS 总账回写可能受影响")
+    summary = [
+        f"DWG 拆分与预览：{cad_status}。",
+        f"Excel 总账同步：{excel_status}。",
+        "",
+        "本次检查文件和注册信息。实际拆图及 Excel 写入尚未验证。",
+    ]
+    details = [
+        f"AutoCAD 主程序：{acad}" if acad_found else "AutoCAD 主程序：未找到",
+        f"批处理组件：{console}" if console_found else "批处理组件：未找到",
+    ]
+    if console_found:
+        details.append(f"批处理组件来源：{autocad_sources.get('console', '已有配置，已确认文件存在')}")
+    if year:
+        details.append("显示年份取自本机路径名称。")
+    details.append("Excel：已注册自动化接口" if excel else "Excel：自动化接口未注册")
+    return [*summary, "PROBE_DETAILS", *details]
+
+
 def format_setup_probe_lines(report: EnvironmentReport) -> list[str]:
     """把完整环境探测结果格式化为首次启动展示清单（纯函数，便于独立测试）。"""
     lines: list[str] = ["外部环境自动检测（本机扫描结果）："]

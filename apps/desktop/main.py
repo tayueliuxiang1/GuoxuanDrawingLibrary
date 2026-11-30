@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import QLibraryInfo, QTranslator
+from PySide6.QtCore import QLibraryInfo, QLockFile, QStandardPaths, QTranslator
 from PySide6.QtWidgets import QApplication
 
 from apps.desktop.context import AppContext
@@ -216,6 +217,28 @@ def main() -> int:
     )
     args, unknown = parser.parse_known_args()
 
+    # 使用固定的每用户目录，安装版与源码版共用同一把锁。
+    app_data = os.environ.get("LOCALAPPDATA") or QStandardPaths.writableLocation(
+        QStandardPaths.StandardLocation.GenericDataLocation
+    )
+    if not app_data:
+        raise RuntimeError("无法确定本机应用数据目录，无法安全启动桌面端。")
+    lock_path = Path(app_data) / "GuoxuanDrawingLibrary" / "desktop.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    instance_lock = QLockFile(str(lock_path))
+    # 由进程身份识别异常退出的锁，不按存活时长判定。
+    instance_lock.setStaleLockTime(0)
+    if not instance_lock.tryLock(0):
+        if instance_lock.error() == QLockFile.LockError.LockFailedError:
+            return 0
+        raise RuntimeError("无法建立桌面程序运行锁，请检查本机应用数据目录权限。")
+    try:
+        return _run_desktop(args, unknown)
+    finally:
+        instance_lock.unlock()
+
+
+def _run_desktop(args: argparse.Namespace, unknown: list[str]) -> int:
     # 先把 QApplication 建起来：启动画面与窗口图标都必须在任何耗时初始化之前就位，
     # 否则用户看到的是"双击后几秒钟什么都不发生"。
     from core import __version__ as app_version

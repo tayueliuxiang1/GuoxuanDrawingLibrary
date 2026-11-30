@@ -24,6 +24,7 @@ import json
 import math
 import os
 import re
+import traceback
 import uuid
 from collections import OrderedDict
 from pathlib import Path
@@ -2875,8 +2876,20 @@ class ReviewPage(QWidget):
                 expected_group_versions=self._current_group_versions,
             )
         except Exception as exc:
-            self._show_guidance(f"确认作废失败（已保留当前输入，未跳转）：{friendly_exception(exc)}", "error")
-            self.status_banner.setText(f"⚠ 确认作废失败: {friendly_exception(exc)}")
+            from core.admission_batch import describe_failure
+            reason = describe_failure(exc)
+            self.ctx.emit_event(
+                "VOID_FAILED", "确认作废失败", level="ERROR",
+                extra={
+                    "drawing_id": cur_id,
+                    "member_ids": [r["id"] for r in members],
+                    "error_type": type(exc).__name__,
+                    "error_message": str(exc),
+                    "traceback": traceback.format_exc(),
+                },
+            )
+            self._show_guidance(f"确认作废失败（已保留当前输入，未跳转）：{reason}", "error")
+            self.status_banner.setText(f"⚠ 确认作废失败：{reason}")
             return False
         finally:
             QApplication.restoreOverrideCursor()

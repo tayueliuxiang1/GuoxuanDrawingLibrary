@@ -41,7 +41,11 @@ def _registry_console_candidates():
             local_server = reg_default(rf"CLSID\{clsid}\LocalServer32")
             if not local_server:
                 continue
-            exe = Path(local_server.split('"')[0].split(" /")[0].strip())
+            command = local_server.strip()
+            executable = re.match(r'^"([^"]+)"|^(.+?\.exe)(?:\s|$)', command, re.IGNORECASE)
+            if executable is None:
+                continue
+            exe = Path(executable.group(1) or executable.group(2))
             if exe.is_file() and exe.name.lower() == "acad.exe":
                 console = exe.parent / "accoreconsole.exe"
                 if console.is_file():
@@ -51,7 +55,7 @@ def _registry_console_candidates():
     return found
 
 
-def discover_autocad(config):
+def discover_autocad(config, *, source_out=None):
     """探测本机 AutoCAD 安装，返回更新后的配置（任何版本均可，不写死 2027）。"""
     updates = {}
     candidates = []
@@ -66,7 +70,9 @@ def discover_autocad(config):
             continue
 
     # 源 2：注册表反推的安装路径（覆盖非标准安装）
-    candidates.extend(_registry_console_candidates())
+    registry_candidates = _registry_console_candidates()
+    standard_paths = {str(path).casefold() for path in candidates}
+    candidates.extend(registry_candidates)
 
     # 去重并按版本倒序
     seen = set()
@@ -82,6 +88,13 @@ def discover_autocad(config):
 
     # 总是优先使用探测到的安装（本机真实版本），仅当探测不到时保留配置值
     console = unique[0] if unique else (configured if configured and configured.is_file() else None)
+    if source_out is not None and console is not None:
+        if not unique:
+            source_out["console"] = "已有配置，已确认文件存在"
+        elif str(console).casefold() in standard_paths:
+            source_out["console"] = "扫描标准安装目录"
+        else:
+            source_out["console"] = "根据 Windows 注册表定位"
     if console is not None and str(console) != (str(configured) if configured else ""):
         updates["accoreconsole_path"] = str(console)
 

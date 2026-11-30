@@ -22,10 +22,10 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 def build_lines() -> list[str]:
     from core.config import ConfigManager
-    from modules.env_probe import collect_environment_report, format_setup_probe_lines
+    from modules.env_probe import installer_probe_lines
 
-    report = collect_environment_report(ConfigManager().settings)
-    return format_setup_probe_lines(report)
+    config = ConfigManager()
+    return installer_probe_lines(config.settings, config.autocad_discovery_sources)
 
 
 def main() -> int:
@@ -34,14 +34,10 @@ def main() -> int:
     args, _ = parser.parse_known_args()
 
     try:
-        lines = build_lines()
+        output = ["PROBE_OK", *build_lines()]
     except Exception:
         # 界面不出现英文错误；探测失败不阻断安装
-        safe = ["PROBE_FAIL", "环境探测未能完成，可安装完成后在设置页重新探测。"]
-        print("\n".join(safe))
-        return 0
-
-    output = ["PROBE_OK"] + lines
+        output = ["PROBE_FAIL", "环境探测未能完成，可安装完成后在设置页重新探测。"]
     text = "\n".join(output)
     # 文件写入是主通道（安装向导读它），必须先做；stdout 仅调试用
     if args.out:

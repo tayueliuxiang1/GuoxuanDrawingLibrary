@@ -6,7 +6,7 @@ import platform
 from datetime import datetime, timezone
 import uuid
 
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMessageBox, QPlainTextEdit, QVBoxLayout
+from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QMessageBox, QPlainTextEdit, QVBoxLayout
 from PySide6.QtCore import Qt
 from core.admission import AdmissionService, filename_key, metadata
 from core.admission_batch import describe_failure
@@ -41,7 +41,7 @@ def action_report(ctx, action, data):
     except Exception:return None
 
 
-def _show_action_list(parent, title, summary, details, *, execute_text=None):
+def _show_action_list(parent, title, summary, details, *, execute_text=None, details_label=None):
     dialog = QDialog(parent)
     dialog.setWindowTitle(title)
     layout = QVBoxLayout(dialog)
@@ -55,7 +55,19 @@ def _show_action_list(parent, title, summary, details, *, execute_text=None):
         listing.setReadOnly(True)
         listing.setAccessibleName('操作清单')
         layout.addWidget(listing, 1)
-        dialog.resize(580, 360)
+        if details_label:
+            toggle = QCheckBox(details_label, dialog)
+            layout.insertWidget(1, toggle)
+            listing.hide()
+            listing.setMaximumHeight(240)
+
+            def toggle_details(visible):
+                listing.setVisible(visible)
+                dialog.adjustSize()
+
+            toggle.toggled.connect(toggle_details)
+        else:
+            dialog.resize(580, 360)
 
     buttons = QDialogButtonBox(dialog)
     if execute_text is None:
@@ -72,9 +84,9 @@ def _show_action_list(parent, title, summary, details, *, execute_text=None):
     return dialog.exec() == QDialog.Accepted
 
 
-def confirm_action(parent,title,summary,details='',execute_text='确认执行'):
+def confirm_action(parent,title,summary,details='',execute_text='确认执行', *, details_label=None):
     if details:
-        return _show_action_list(parent, title, summary, details, execute_text=execute_text)
+        return _show_action_list(parent, title, summary, details, execute_text=execute_text, details_label=details_label)
     box=QMessageBox(parent);box.setWindowTitle(title);box.setIcon(QMessageBox.Warning)
     box.setTextFormat(Qt.PlainText)
     box.setText(summary)
@@ -102,11 +114,13 @@ def admission_check(ctx, ids, *, only_auto=False):
     occupied={p.name.rstrip(' .').casefold() for p in ctx.official_library_dir.iterdir()} if ctx.official_library_dir.is_dir() else set()
     for did in dict.fromkeys(int(i) for i in ids):
         if did in seen:continue
+        number = ''
         try:
             rows=service.group(did);seen.update(r['id'] for r in rows)
+            number=str(rows[0]['drawing_no'] or '').strip().upper()
             service._roles(rows)
             if reason:raise ValueError(reason)
-            number=str(rows[0]['drawing_no'] or '').strip().upper();filename_key(number)
+            filename_key(number)
             roles=[];destinations=[]
             for row in rows:
                 meta=metadata(row)
@@ -156,7 +170,7 @@ def admission_check(ctx, ids, *, only_auto=False):
             result['versions'].update({r['id']:r['version'] for r in rows})
             result['groups'].append({'drawing_no':number,'ids':[r['id'] for r in rows],'files':destinations})
             occupied.update(destinations)
-        except Exception as exc:result['blocked'].append(f'#{did}：{describe_failure(exc)}')
+        except Exception as exc:result['blocked'].append(f'{number or f"#{did}"}：{describe_failure(exc)}')
     result['checks']+=['检查对象：已保存的图号、状态、独立校验标记、拆分文件及目录同名冲突',
                       '未保存的表单输入不在本次检查中；请先仅保存信息。',
                       '此为只读预检；总账占用、版本变化等以提交时的完整检查为准。']
@@ -164,13 +178,34 @@ def admission_check(ctx, ids, *, only_auto=False):
 
 
 def confirm_admission(ctx,parent,ids,*,only_auto=False,preview_only=False):
-    result=admission_check(ctx,ids,only_auto=only_auto)
-    text='\n'.join(result['checks'])+f"\n\n可尝试入库 {len(result['ready'])} 份，阻断 {len(result['blocked'])} 组。"
-    details='\n'.join([*(f"{g['drawing_no']}：{', '.join(g['files'])}" for g in result['groups']),*result['blocked']])
-    if preview_only or not result['ready']:
-        _show_action_list(parent, '入库前置检查', text, details)
+    result = admission_check(ctx, ids, only_auto=only_auto)
+    groups, blocked = result['groups'], result['blocked']
+    file_count = len(result['ready'])
+    if len(groups) == 1 and not blocked:
+        group = groups[0]
+        formats = ['会签 PDF' if name.endswith('会签.pdf') else Path(name).suffix[1:].upper()
+                   for name in group['files']]
+        summary = [group['drawing_no'], f"{' + '.join(formats)} · 共 {file_count} 份文件"]
+    else:
+        summary = [f'{len(groups) + len(blocked)} 组图纸 · 通过组共 {file_count} 份文件']
+    summary.append(f'{len(groups)} 组通过预检 · {len(blocked)} 组阻断')
+    if groups:
+        summary.append('入库时同步 Excel 总账')
+    if blocked:
+        summary.extend(['', '需要处理', *blocked[:3]])
+        if len(blocked) > 3:
+            summary.append(f'另有 {len(blocked) - 3} 组阻断，见明细')
+    details = '\n'.join([
+        *(f"{g['drawing_no']}：{', '.join(g['files'])}" for g in groups),
+        *(['', '全部阻断', *blocked] if blocked else []),
+        '', *result['checks'],
+    ]).strip()
+    text = '\n'.join(summary)
+    if preview_only or not groups:
+        _show_action_list(parent, '入库前置检查', text, details, details_label='查看明细')
         return None
-    if confirm_action(parent,'确认批量正式入库',text+'\n将移动关联拆分文件并同步原 Excel，总账失败则该组不入库。',details,'确认正式入库'):
+    execute_text = f'确认入库 {len(groups)} 组' if len(groups) > 1 or blocked else '确认正式入库'
+    if confirm_action(parent, '确认正式入库', text, details, execute_text, details_label='查看明细'):
         return result
     return None
 

@@ -10,15 +10,15 @@
 ; 5. 当前卸载清单保留业务库与运行期日志
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.12"
+#define MyAppVersion "0.1.15"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
 #ifndef SourceDir
-  #define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v124"
+  #define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v127"
 #endif
 #ifndef ProbeSourceDir
-  #define ProbeSourceDir "..\..\dist\env_probe_tool_rel5"
+  #define ProbeSourceDir "..\..\dist\env_probe_tool_rel6"
 #endif
 ; 安装包与卸载项的图标，与主程序 exe 用同一份品牌图标
 #define BrandIcon "..\..\apps\desktop\assets\app.ico"
@@ -92,6 +92,8 @@ Type: filesandordirs; Name: "{app}\EnvProbe"
 var
   ProbePage: TWizardPage;
   ProbeMemo: TMemo;
+  ProbeDetailsToggle: TNewCheckBox;
+  ProbeSummary, ProbeDetails: String;
   ProbeDone: Boolean;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -113,16 +115,31 @@ begin
     Result := '检测到旧安装或业务数据，但默认图库文件缺失。请先核对实际图库路径及备份，再继续安装。';
 end;
 
+procedure ToggleProbeDetails(Sender: TObject);
+begin
+  ProbeMemo.Text := ProbeSummary;
+  if ProbeDetailsToggle.Checked then
+    ProbeMemo.Text := ProbeSummary + #13#10 + #13#10 + ProbeDetails;
+  ProbeMemo.SelStart := 0;
+end;
+
 procedure InitializeWizard;
 begin
   { 安装文件复制完成后展示环境探测页（此时 exe 已就位） }
   ProbePage := CreateCustomPage(wpInstalling, '外部环境自检', '正在扫描本机外部软件，请稍候...');
+  ProbeDetailsToggle := TNewCheckBox.Create(ProbePage);
+  ProbeDetailsToggle.Parent := ProbePage.Surface;
+  ProbeDetailsToggle.Align := alBottom;
+  ProbeDetailsToggle.Height := ScaleY(28);
+  ProbeDetailsToggle.Caption := '显示检测路径与来源';
+  ProbeDetailsToggle.Visible := False;
+  ProbeDetailsToggle.OnClick := @ToggleProbeDetails;
   ProbeMemo := TMemo.Create(ProbePage);
   ProbeMemo.Parent := ProbePage.Surface;
   ProbeMemo.Align := alClient;
   ProbeMemo.ReadOnly := True;
-  ProbeMemo.ScrollBars := ssBoth;
-  ProbeMemo.WordWrap := False;
+  ProbeMemo.ScrollBars := ssVertical;
+  ProbeMemo.WordWrap := True;
   ProbeMemo.Lines.Add('正在检测，请稍候...');
   ProbeDone := False;
 end;
@@ -160,6 +177,7 @@ var
   ResultCode: Integer;
   Lines: TStringList;
   i: Integer;
+  Succeeded, InDetails: Boolean;
 begin
   { 注意：CurPageChanged 在安装前的页面即触发，此时不可展开安装目录常量。
     合规空库已随 _internal/database/ 打包，安装复制即就位，本回调只做环境探测展示。 }
@@ -167,30 +185,46 @@ begin
   if (CurPageID = ProbePage.ID) and (not ProbeDone) then
   begin
     ProbeDone := True;
+    Succeeded := False;
+    InDetails := False;
+    ProbeSummary := '';
+    ProbeDetails := '';
     ProbeFile := ExpandConstant('{tmp}\gdl_env_probe.txt');
     { 调用独立探测工具：复用 Python 侧 env_probe，不重写判定逻辑 }
     if Exec(ExpandConstant('{app}\EnvProbe\{#ProbeExeName}'),
             '--out "' + ProbeFile + '"', '', SW_HIDE,
-            ewWaitUntilTerminated, ResultCode) and FileExists(ProbeFile) then
+            ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) and FileExists(ProbeFile) then
     begin
       Lines := TStringList.Create;
       try
         Lines.LoadFromFile(ProbeFile);
-        ProbeMemo.Lines.Clear;
-        for i := 0 to Lines.Count - 1 do
+        if Lines.Count > 0 then
+          Succeeded := Lines[0] = 'PROBE_OK';
+        for i := 1 to Lines.Count - 1 do
         begin
-          if Lines[i] = 'PROBE_OK' then continue;
-          if Lines[i] = 'PROBE_FAIL' then
-            ProbeMemo.Lines.Add('环境探测未能完成，安装完成后可在设置页重新探测。')
+          if Lines[i] = 'PROBE_DETAILS' then
+            InDetails := True
+          else if InDetails then
+            ProbeDetails := ProbeDetails + Lines[i] + #13#10
           else
-            ProbeMemo.Lines.Add(Lines[i]);
+            ProbeSummary := ProbeSummary + Lines[i] + #13#10;
         end;
       finally
         Lines.Free;
       end;
       DeleteFile(ProbeFile);
+    end;
+    if Succeeded then
+    begin
+      ProbePage.Description := '检测完成 · 下方为本机功能所需组件的检查结果';
+      ProbeDetailsToggle.Visible := ProbeDetails <> '';
     end
     else
-      ProbeMemo.Lines.Text := '环境探测未能完成，安装完成后可在设置页重新探测。';
+    begin
+      ProbePage.Description := '检测未完成';
+      ProbeSummary := '环境探测未能完成，安装完成后可在设置页重新探测。';
+    end;
+    WizardForm.PageDescriptionLabel.Caption := ProbePage.Description;
+    ToggleProbeDetails(ProbeDetailsToggle);
   end;
 end;

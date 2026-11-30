@@ -135,6 +135,25 @@ def classify_stream_change(before_streams, after_streams, picture_touched):
     return True, diff
 
 
+def next_append_row(cells, header):
+    """返回追加行的行号（0 基），即业务数据块最后一行之后隔一行的位置。
+
+    两个坑，都来自「行号取全表最大非空行」的老做法：
+
+    * 空白但带格式的单元格（xlrd ctype=6）也算"非空"。总账模板常把边框/格式刷到
+      第 588 行，于是追加行被推到表尾几百行之外；
+    * 表格下方常有孤立的批注字符（现场实例：第 519 行第 13 列一个 "S"），
+      按最大非空行算会把追加行挪到它后面。
+
+    因此只看业务列（序号/项目号/模具编号）里真正有内容的行：那才是数据块的真实末尾。
+    """
+    business = [
+        r for (r, c), cell in cells.items()
+        if c in (0, 1, 2) and r > header and str(cell[1]).strip()
+    ]
+    return max(business, default=header) + 2
+
+
 def supplement_existing(sheets, values):
     """同编号不同文件类型只补空白字段，不覆盖历史业务内容和图片。"""
     headers = [(name, r, cells) for name, cells, _ in sheets

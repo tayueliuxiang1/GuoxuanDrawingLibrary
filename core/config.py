@@ -151,7 +151,10 @@ class ConfigManager:
                     data = _deep_merge(data, local_data)
         self.settings = Settings.model_validate(data)
         from core.runtime_capabilities import discover_autocad
-        self.settings.autocad=discover_autocad(self.settings.autocad)
+        self.autocad_discovery_sources: dict[str, str] = {}
+        self.settings.autocad = discover_autocad(
+            self.settings.autocad, source_out=self.autocad_discovery_sources,
+        )
         return self.settings
 
     def save_local(self, settings: Optional[Settings] = None) -> Path:
