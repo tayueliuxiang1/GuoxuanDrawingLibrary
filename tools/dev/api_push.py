@@ -106,17 +106,14 @@ def main() -> int:
         return 0
 
     # 远端 -> 本地 的差异；只取 A/M/D
-    out = git("diff", "--name-status", "-z", remote_sha, local_head)
+    out = git("diff", "--no-renames", "--name-status", "-z", remote_sha, local_head)
     parts = [p for p in out.split("\0") if p]
     changes: list[tuple[str, str]] = []
     for i in range(0, len(parts) - 1, 2):
         status, path = parts[i], parts[i + 1]
-        if status[:1] in ("A", "M", "D", "R", "C"):
-            if status[:1] in ("R", "C"):
-                # R100\told\0new  -> 取 new 作为修改目标
-                changes.append(("M", path))
-            else:
-                changes.append((status[:1], path))
+        if status not in ("A", "M", "D"):
+            sys.exit(f"无法安全处理 Git 文件状态: {status!r}")
+        changes.append((status, path))
 
     if not changes:
         print("无文件差异（可能是空提交），仅更新提交对象")
@@ -145,6 +142,9 @@ def main() -> int:
         entries.append({"path": posix, "mode": "100644", "type": "blob", "sha": blob["sha"]})
 
     tree = api("POST", "/git/trees", {"base_tree": base_tree, "tree": entries})
+    expected_tree = git("rev-parse", f"{local_head}^{{tree}}").strip()
+    if tree["sha"] != expected_tree:
+        sys.exit("远端构造的文件树与本地 HEAD 不一致，未更新远端分支")
     commit = api("POST", "/git/commits", {
         "message": message,
         "tree": tree["sha"],

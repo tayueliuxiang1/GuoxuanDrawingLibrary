@@ -136,7 +136,7 @@ def test_setup_probe_lines_lists_all_external_software() -> None:
     for keyword in ("AutoCAD", "Microsoft Excel", "Node.js", "Git", "Python 依赖"):
         assert keyword in text, keyword
     assert "✔" in text and "✘" in text and "⚠" in text
-    assert "检测到 AutoCAD 2024" in text
+    assert "已就绪；版本 AutoCAD 2024" in text
     assert "人工复核" in text
     assert "1/2 项已就绪" in text
     assert "缺失：PySide6" in text

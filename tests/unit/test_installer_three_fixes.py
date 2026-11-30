@@ -168,8 +168,7 @@ def test_first_run_dialog_has_official_and_ledger_paths(tmp_path) -> None:
     assert dlg.selected_ledger_xls == str(tmp_path / "new.xls")
 
 
-def test_frozen_env_probe_reports_builtin_not_missing(monkeypatch) -> None:
-    """冻结版（打包后）依赖探测不应谎报缺失：应报告"已内置"。"""
+def test_frozen_env_probe_leaves_main_application_dependencies_unverified(monkeypatch) -> None:
     import sys
     import types
 
@@ -184,10 +183,9 @@ def test_frozen_env_probe_reports_builtin_not_missing(monkeypatch) -> None:
     )
     report = ep.collect_environment_report(settings)
     assert report.python_packages, "应有依赖报告"
-    assert all(v == "已内置" for v in report.python_packages.values()), (
-        "冻结版所有内置库都应标为已内置，不能判为缺失"
-    )
+    assert set(report.python_packages.values()) == {"UNVERIFIED"}
     lines = ep.format_setup_probe_lines(report)
     joined = "\n".join(lines)
-    assert "已随程序内置" in joined
+    assert "主程序运行库尚未核验" in joined
+    assert "已随程序内置" not in joined
     assert "缺失" not in joined, f"冻结版不应出现缺失警告：{joined}"

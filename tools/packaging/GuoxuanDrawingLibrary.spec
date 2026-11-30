@@ -13,9 +13,12 @@ r"""PyInstaller onedir 打包配置：国轩图库管理系统桌面端。
   ConfigManager 的 sys.frozen 分支指向 ProgramData\GuoxuanDrawingLibrary。
 """
 
+import hashlib
+import re
 import sys
 from pathlib import Path
 
+from PyInstaller.config import CONF
 from PyInstaller.utils.hooks import (
     collect_data_files,
     collect_dynamic_libs,
@@ -29,7 +32,7 @@ ENTRY = ROOT / "tools" / "packaging" / "entry_point.py"
 sys.path.insert(0, str(ROOT))
 from tools.packaging.make_template_db import build_template_db  # noqa: E402
 
-TEMPLATE_DB = build_template_db(ROOT / "tools" / "packaging" / "template" / "guoxuan_library.db")
+TEMPLATE_DB = build_template_db(Path(CONF["workpath"]) / "template" / "guoxuan_library.db")
 
 # 只读资源：保持与源码一致的相对目录结构
 datas = [
@@ -76,9 +79,27 @@ def _collect_ocr_assets():
         ) from exc
 
     assets = collect_data_files("rapidocr_onnxruntime")
-    if not any(str(dst).replace("\\", "/").endswith("rapidocr_onnxruntime") and src.endswith(("config.yaml", ".onnx"))
-               for src, dst in assets):
-        raise RuntimeError("collect_data_files('rapidocr_onnxruntime') 未收集到 config.yaml/onnx 模型")
+    collected = {Path(dst) / Path(src).name: Path(src) for src, dst in assets}
+    package = Path("rapidocr_onnxruntime")
+    config_path = collected.get(package / "config.yaml")
+    if config_path is None or not config_path.is_file():
+        raise RuntimeError("打包缺少 RapidOCR config.yaml")
+
+    import yaml
+
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    locked_hashes = dict(re.findall(
+        r"^# (\S+\.onnx)\s+sha256:([a-f0-9]{64})\s*$",
+        (ROOT / "requirements.lock.txt").read_text(encoding="utf-8"),
+        flags=re.MULTILINE,
+    ))
+    for role in ("Det", "Cls", "Rec"):
+        relative_path = Path(config[role]["model_path"])
+        model = collected.get(package / relative_path)
+        if model is None or not model.is_file():
+            raise RuntimeError(f"打包缺少 RapidOCR {role} 模型：{relative_path}")
+        if hashlib.sha256(model.read_bytes()).hexdigest() != locked_hashes.get(relative_path.name):
+            raise RuntimeError(f"RapidOCR {role} 模型 SHA-256 不符合锁定清单：{relative_path}")
     return assets
 
 
@@ -157,5 +178,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_v122",
+    name="GuoxuanDrawingLibrary_v123",
 )

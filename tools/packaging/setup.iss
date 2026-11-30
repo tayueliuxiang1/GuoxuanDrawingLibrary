@@ -3,24 +3,30 @@
 ; 依赖：先运行 PyInstaller 生成 dist/GuoxuanDrawingLibrary/
 ;
 ; 设计要点：
-; 1. 安装目录默认 Program Files\GuoxuanDrawingLibrary（onedir 程序目录）
-; 2. 安装向导末尾调用主程序 --env-probe-out，展示本机外部软件探测清单
+; 1. 默认安装到当前用户文档目录
+; 2. 安装向导末尾调用独立 EnvProbe，展示本机外部软件探测清单
 ; 3. CAD/Excel 缺失只提示、不阻断安装（商业软件无法随包分发）
-; 4. 配置与用户数据由程序在 ProgramData\GuoxuanDrawingLibrary 自建
-; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
+; 4. 仅全新安装写入空库；现有安装缺少默认库时停止并提示核查
+; 5. 当前卸载清单保留业务库与运行期日志
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.10"
+#define MyAppVersion "0.1.11"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v122"
-#define ProbeSourceDir "..\..\dist\env_probe_tool_rel4"
+#ifndef SourceDir
+  #define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v123"
+#endif
+#ifndef ProbeSourceDir
+  #define ProbeSourceDir "..\..\dist\env_probe_tool_rel5"
+#endif
 ; 安装包与卸载项的图标，与主程序 exe 用同一份品牌图标
 #define BrandIcon "..\..\apps\desktop\assets\app.ico"
 
 [Setup]
 AppId={{A7E3C1D5-6F42-4B8E-9D31-5C0A7E2F4B90}
+; 替换旧版同应用的卸载记录，避免继续沿用其中的业务库删除条目。
+UninstallLogMode=overwrite
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
@@ -53,7 +59,7 @@ Name: "quicklaunchicon"; Description: "创建快速启动栏快捷方式"; Group
 Source: "{#SourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; 正式库（_internal\database\guoxuan_library.db）必须从通配复制里排除：
 ; 它是业务数据，不是程序文件。以前用 ignoreversion 整体覆盖，等于每次升级都用空库冲掉图纸记录。
-Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Excludes: "database\guoxuan_library.db,database\guoxuan_library.db-*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Excludes: "\database\guoxuan_library.db,\database\guoxuan_library.db-*"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; 空库模板只在目标不存在时落位（全新安装），已有工位的数据一律保留；卸载也不删。
 Source: "{#SourceDir}\_internal\database\guoxuan_library.db"; DestDir: "{app}\_internal\database"; Flags: onlyifdoesntexist uninsneveruninstall
 ; 安装向导专用探测工具（console CLI，独立 _internal 子目录，绝不与主程序混放）
@@ -87,6 +93,25 @@ var
   ProbePage: TWizardPage;
   ProbeMemo: TMemo;
   ProbeDone: Boolean;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  DatabasePath: String;
+  UninstallRecord: TFindRec;
+  HasUninstallRecord: Boolean;
+begin
+  Result := '';
+  DatabasePath := ExpandConstant('{app}\_internal\database\guoxuan_library.db');
+  if FileExists(DatabasePath) then exit;
+
+  HasUninstallRecord := FindFirst(ExpandConstant('{app}\unins*.dat'), UninstallRecord);
+  if HasUninstallRecord then FindClose(UninstallRecord);
+  if HasUninstallRecord or FileExists(ExpandConstant('{app}\{#MyAppExeName}')) or
+     DirExists(DatabasePath + '.section-cache') or
+     DirExists(DatabasePath + '.admission-journal') or FileExists(DatabasePath + '-wal') or
+     FileExists(DatabasePath + '-shm') or FileExists(DatabasePath + '-journal') then
+    Result := '检测到旧安装或业务数据，但默认图库文件缺失。请先核对实际图库路径及备份，再继续安装。';
+end;
 
 procedure InitializeWizard;
 begin

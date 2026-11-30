@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
 from PySide6.QtCore import QSize, Qt, QTimer
+from core import __version__
 from core.startup import create_app_qsettings
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (
@@ -53,7 +54,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.ctx = ctx
         self.setWindowTitle(
-            f"{ctx.settings.app.name} - v{ctx.settings.app.version}"
+            f"{ctx.settings.app.name} - v{__version__}"
         )
         self.setMinimumSize(1060, 680)
         settings = create_app_qsettings()

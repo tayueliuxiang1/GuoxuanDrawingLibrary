@@ -235,14 +235,10 @@ def collect_environment_report(settings: Settings) -> EnvironmentReport:
         "pytest",
     ]
     pkgs: Dict[str, str] = {}
-    # 冻结版（PyInstaller 打包）下，这些库已随主程序内置，任何"能否 import"
-    # 判断都不可靠——尤其是安装向导调用的独立探测工具 env_probe_tool.exe，
-    # 它只打包了探测最小依赖，import 业务库必然失败，会谎报"缺失"吓到使用者。
-    # 因此冻结环境下统一报告"已内置"，不再逐包 import 判定。
+    # 独立探测器与主程序使用不同的资源目录，无法据此验证主程序依赖。
     frozen = bool(getattr(sys, "frozen", False))
     if frozen:
-        for mod_name in pkg_names:
-            pkgs[mod_name] = "已内置"
+        pkgs = dict.fromkeys(pkg_names, "UNVERIFIED")
     else:
         for mod_name in pkg_names:
             try:
@@ -294,16 +290,14 @@ def format_setup_probe_lines(report: EnvironmentReport) -> list[str]:
 
     pkgs = report.python_packages
     if pkgs:
-        builtin = [n for n, v in pkgs.items() if str(v) == "已内置"]
+        if all(ver == "UNVERIFIED" for ver in pkgs.values()):
+            lines.append("运行库：此页面仅检测外部环境，主程序运行库尚未核验。")
+            return lines
         missing = [
             name
             for name, ver in pkgs.items()
             if str(ver).upper() == "NOT_INSTALLED"
         ]
-        # 冻结版：所有业务库已内置，明确告知使用者无需另装 Python 依赖
-        if builtin and not missing:
-            lines.append(f"✔ 运行库：{len(builtin)} 项已随程序内置，无需额外安装")
-            return lines
         ready = len(pkgs) - len(missing)
         lines.append(f"{'✔' if not missing else '⚠'} Python 依赖：{ready}/{len(pkgs)} 项已就绪")
         if missing:

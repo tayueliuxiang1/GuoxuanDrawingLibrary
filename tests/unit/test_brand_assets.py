@@ -118,3 +118,15 @@ def test_version_consistent_between_code_and_installer() -> None:
     assert m.group(1) == __version__, (
         f"版本不一致：core.__version__={__version__}，安装脚本 MyAppVersion={m.group(1)}"
     )
+
+
+def test_installer_sources_match_both_collect_directories() -> None:
+    installer = ISS.read_text(encoding="utf-8-sig")
+    for macro, spec_path in (
+        ("SourceDir", SPEC),
+        ("ProbeSourceDir", SPEC.with_name("env_probe_tool.spec")),
+    ):
+        source = re.search(rf'#define\s+{macro}\s+"([^"]+)"', installer)
+        collect = re.search(r'\bCOLLECT\(.*?\bname="([^"]+)"', spec_path.read_text(encoding="utf-8"), re.S)
+        assert source and collect, (macro, spec_path)
+        assert source.group(1).replace("\\", "/").split("/")[-1] == collect.group(1)
