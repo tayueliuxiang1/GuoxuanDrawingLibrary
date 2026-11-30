@@ -3,7 +3,8 @@
 ; 依赖：先运行 PyInstaller 生成 dist/GuoxuanDrawingLibrary/
 ;
 ; 设计要点：
-; 1. 默认安装到当前用户文档目录
+; 1. 固定安装到当前用户文档目录，不显示目录选择页、不继承旧安装路径；
+;    避免测试机把安装包 exe 误填为安装目录导致“Windows 无法访问指定路径”。
 ; 2. 安装向导末尾调用独立 EnvProbe，展示本机外部软件探测清单
 ; 3. CAD/Excel 缺失只提示、不阻断安装（商业软件无法随包分发）
 ; 4. 仅全新安装写入空库；现有安装缺少默认库时停止并提示核查
@@ -32,6 +33,9 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 ; 安装到用户文档目录：每用户独立、普通权限可写（图纸入库需写库），无需管理员
 DefaultDirName={userdocs}\GuoxuanDrawingLibrary
+; 不从注册表继承旧路径，也不让用户改目标目录；新测试机只会落到固定目录。
+UsePreviousAppDir=no
+DisableDirPage=yes
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=
