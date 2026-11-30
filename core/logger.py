@@ -17,11 +17,12 @@ from typing import Any, Dict, Optional
 
 
 class JsonLineLogger:
-    """将结构化事件追加写入 JSONL 日志，便于执行界面与事后追溯检索。"""
+    """将结构化事件追加写入 JSONL 日志，并同步镜像可读摘要到文本运行日志。"""
 
-    def __init__(self, jsonl_path: Path) -> None:
+    def __init__(self, jsonl_path: Path, *, text_logger_name: str = "guoxuan") -> None:
         self.jsonl_path = Path(jsonl_path)
         self.jsonl_path.parent.mkdir(parents=True, exist_ok=True)
+        self._text_logger_name = text_logger_name
 
     def emit(
         self,
@@ -42,6 +43,12 @@ class JsonLineLogger:
         }
         with self.jsonl_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        if self._text_logger_name:
+            text_logger = logging.getLogger(self._text_logger_name)
+            if text_logger.handlers:
+                numeric_level = getattr(logging, str(level or "INFO").upper(), logging.INFO)
+                prefix = f"[{event_type}]" + (f"[task={task_id}]" if task_id else "")
+                text_logger.log(numeric_level, "%s %s", prefix, message)
 
 
 def setup_logging(

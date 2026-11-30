@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import ntpath
 import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -52,6 +53,7 @@ from time import perf_counter
 from apps.desktop.views.file_actions import open_or_locate_local_file
 from apps.desktop.views.preview_image import PreviewImageLabel
 from core.database import ADMISSION_STATUS_APPROVED
+from modules.drawing_identity import normalize_drawing_no
 from modules.drawing_organizer import (
     format_organize_status_label,
     group_drawings_by_no,
@@ -95,6 +97,29 @@ def _parse_meta(raw: Any) -> Dict[str, Any]:
         return parsed if isinstance(parsed, dict) else {}
     except Exception:
         return {}
+
+
+def _ledger_row_key(workbook, sheet, row, drawing_no):
+    number = normalize_drawing_no(drawing_no or "")
+    if not isinstance(workbook, str) or not ntpath.isabs(workbook) or not number:
+        return None
+    if not isinstance(sheet, str) or not sheet or type(row) is not int or row < 1:
+        return None
+    return ntpath.normcase(ntpath.normpath(workbook)), sheet, row, number
+
+
+def _library_ledger_key(entry):
+    keys = set()
+    for drawing in entry["items"]:
+        binding = _parse_meta(drawing.get("metadata_json")).get("ledger_admission")
+        if not isinstance(binding, dict):
+            return None
+        key = _ledger_row_key(binding.get("workbook"), binding.get("sheet"),
+                              binding.get("row"), drawing.get("drawing_no"))
+        if key is None:
+            return None
+        keys.add(key)
+    return next(iter(keys)) if len(keys) == 1 else None
 
 
 class _LedgerAuxDialog(QDialog):
@@ -1084,6 +1109,7 @@ class QueryPage(QWidget):
         latest = next((r for r in db.list_ledger_imports()
                        if r['library_id'] == request['library_id']), None)
         request['latest_id'] = int(latest['id']) if latest else None
+        request['latest_workbook'] = str(latest.get('workbook_path') or '') if latest else ''
         context = None
         if request['refresh_context']:
             official = drawing_overviews(db, request['library_id'])
@@ -1398,6 +1424,12 @@ class QueryPage(QWidget):
 
         # 2. 加载历史总账只读记录（非批次聚焦时显示）
         if not request['batch'] and src_scope in ("all", "ledger") and request['latest_id'] is not None:
+            bound_entries = {}
+            if src_scope == "all":
+                for entry in entries:
+                    key = _library_ledger_key(entry)
+                    if key is not None:
+                        bound_entries.setdefault(key, []).append(entry)
             led_rows = ledger_overviews(
                 self.ctx.db, request['latest_id'], mat_key, request['deep'],
                 width_min=w_min, width_max=w_max, height_min=h_min, height_max=h_max
@@ -1433,6 +1465,19 @@ class QueryPage(QWidget):
                     continue
                 elif st_key == "abnormal" and match_st != "未找到对应图纸":
                     continue
+
+                if match_st == "已匹配" and not has_dup and not has_mc and bound_entries:
+                    key = _ledger_row_key(
+                        request.get('latest_workbook'), rec.get('sheet_name'), rec.get('row_index'), norm_no,
+                    )
+                    linked = bound_entries.get(key, [])
+                    if len(linked) == 1 and "linked_ledger" not in linked[0]:
+                        entry = linked[0]
+                        entry["linked_ledger"] = {
+                            "sheet_name": rec["sheet_name"], "row_index": rec["row_index"],
+                        }
+                        entry["status_text"] += " · 总账已匹配"
+                        continue
 
                 tags: List[str] = [f"总账{match_st}"]
                 if has_dup:
@@ -1769,8 +1814,12 @@ class QueryPage(QWidget):
 
         # --- 图库正式入库记录详情 ---
         self.detail_title_lbl.setText(f"{ent['drawing_no']}  —  {ent['title']}")
+        linked_ledger = ent.get("linked_ledger")
+        source = "已正式入库有效图库"
+        if linked_ledger:
+            source += f"、Excel 总账（{linked_ledger['sheet_name']} 第 {linked_ledger['row_index']} 行）"
         self.detail_sub_lbl.setText(
-            f"来源：已正式入库有效图库  |  状态：{ent['status_text']}  |  整理：{ent.get('organize_state') or '未整理'}"
+            f"来源：{source}  |  状态：{ent['status_text']}  |  整理：{ent.get('organize_state') or '未整理'}"
         )
         mat_desc = f"识别材质：{ent['material']}"
         if ent.get("material_sources"):

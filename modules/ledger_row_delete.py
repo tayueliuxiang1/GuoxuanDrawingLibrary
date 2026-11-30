@@ -64,6 +64,7 @@ def _pictures(path, deleted_sheet=None, deleted_row=None):
         raise ValueError('缺少可核实的 XLS 图片信息，作废未提交')
     blips, drawings = _parse_biff8_embedded_drawings(streams['Workbook'], names)
     result = []
+    removed = 0
     for name, shapes in drawings.items():
         for shape in shapes:
             pib = shape.get('pib')
@@ -76,12 +77,13 @@ def _pictures(path, deleted_sheet=None, deleted_row=None):
                 if anchor['row1'] <= deleted_row <= anchor['row2']:
                     if anchor['row1'] != deleted_row or anchor['row2'] != deleted_row:
                         raise ValueError('历史图片跨越目标行，不能自动移除')
+                    removed += 1
                     continue
                 for key in ('row1', 'row2'):
                     anchor[key] -= int(anchor[key] > deleted_row)
             result.append((name, json.dumps(anchor, sort_keys=True),
                            hashlib.sha256(blips[int(pib)-1][1]).hexdigest()))
-    return sorted(result)
+    return sorted(result), removed
 
 
 def _same_pictures(expected, actual):
@@ -106,6 +108,32 @@ def _same_pictures(expected, actual):
     return not +extra
 
 
+def _verify_saved_workbook_structure(expected, after, before_streams, after_streams, *, removed_pictures=0):
+    expected_names = [name for name, _, _ in expected]
+    actual_names = [name for name, _, _ in after]
+    problems = []
+    if expected_names != actual_names:
+        problems.append(f"工作表清单变化（预期 {expected_names}，保存后 {actual_names}）")
+    allowed_change = None
+    for name in sorted(before_streams.keys() | after_streams.keys()):
+        if name not in after_streams:
+            problems.append(f"总账私有流 {name} 消失（原 {len(before_streams[name])} 字节）")
+        elif name not in before_streams:
+            problems.append(f"总账新增私有流 {name}（{len(after_streams[name])} 字节）")
+        elif before_streams[name] != after_streams[name]:
+            before_size, after_size = len(before_streams[name]), len(after_streams[name])
+            if (name == "ETExtData" and removed_pictures == 1 and 0 < after_size < before_size
+                    and "ETCellImageData" not in before_streams and "ETCellImageData" not in after_streams):
+                # WPS can shrink this stream after removing a regular row picture.
+                # The caller still verifies all surviving pictures and cells.
+                allowed_change = {"stream": name, "before_bytes": before_size, "after_bytes": after_size}
+            else:
+                problems.append(f"总账私有流 {name} 内容变化（{before_size} → {after_size} 字节）")
+    if problems:
+        raise ValueError("；".join(problems) + "，作废未提交")
+    return allowed_change
+
+
 def delete_native_xls_row(path, sheet_name, row, number):
     from modules import ledger_admission as ledger
     import pythoncom
@@ -118,16 +146,14 @@ def delete_native_xls_row(path, sheet_name, row, number):
     if (edits['edit_sheet'], edits['edit_row']) != (sheet_name, row):
         raise ValueError('总账目标行或模具编号已变化，禁止移除')
     expected = shifted_snapshot(before, sheet_name, row)
-    cells = next(cells for name, cells, _ in before if name == sheet_name)
-    header = next(r for r, c in cells if c == 0 and [
-        ledger._normal(cells.get((r, col), (0, ""))[1]) for col in range(15)
-    ] == list(map(ledger._normal, ledger.HEADERS)))
+    target_sheet = [item for item in before if item[0] == sheet_name]
+    _, header, cells = ledger.match_ledger_headers(target_sheet)
     sequences = _renumber_sequences(cells, header, row - 1)
     expected_cells = next(cells for name, cells, _ in expected if name == sheet_name)
     for new_row, sequence in sequences.items():
         cell = expected_cells[(new_row - 1, 0)]
         expected_cells[(new_row - 1, 0)] = (cell[0], sequence, cell[2])
-    expected_pictures = _pictures(path, sheet_name, row)
+    expected_pictures, removed_pictures = _pictures(path, sheet_name, row)
     pythoncom.CoInitialize()
     app = book = scratch = sheet = picture = None
     try:
@@ -215,25 +241,41 @@ def delete_native_xls_row(path, sheet_name, row, number):
         book.Close(False)
         book = None
     finally:
+        # 必须先释放子级 COM 代理并 gc.collect()，再调用 app.Quit()，否则退出阶段触发 0x80010108
+        picture = sheet = None
         if book is not None:
-            try: book.Close(False)
-            except: pass
+            try:
+                book.Close(False)
+            except Exception:
+                pass
+            book = None
         if scratch is not None:
-            try: scratch.Close(False)
-            except: pass
+            try:
+                scratch.Close(False)
+            except Exception:
+                pass
+            scratch = None
+        gc.collect()
         if app is not None:
-            try: app.Quit()
-            except: pass
-        book = sheet = scratch = picture = app = None
+            try:
+                app.Quit()
+            except Exception:
+                pass
+            app = None
         gc.collect()
         pythoncom.CoUninitialize()
     after, new_streams = ledger.snapshot(path)
-    if streams != new_streams or len(after) != len(expected):
-        raise ValueError('历史图片数据或工作表发生变化，作废未提交')
-    if not _same_pictures(expected_pictures, _pictures(path)):
+    stream_change = _verify_saved_workbook_structure(
+        expected, after, streams, new_streams, removed_pictures=removed_pictures,
+    )
+    actual_pictures, _ = _pictures(path)
+    if not _same_pictures(expected_pictures, actual_pictures):
         raise ValueError('其他历史图片内容或锚点发生变化，作废未提交')
     for (name, cells, merges), (new_name, new_cells, new_merges) in zip(expected, after):
         if name != new_name or cells != new_cells or sorted(merges) != sorted(new_merges):
             raise ValueError('其他历史单元格或合并区域发生变化，作废未提交')
-    return dict(sheet=sheet_name, row=row, mould_number=values[2], row_deleted=True,
-                sequence_updates=sequences)
+    receipt = dict(sheet=sheet_name, row=row, mould_number=values[2], row_deleted=True,
+                   sequence_updates=sequences)
+    if stream_change is not None:
+        receipt["private_stream_change"] = stream_change
+    return receipt

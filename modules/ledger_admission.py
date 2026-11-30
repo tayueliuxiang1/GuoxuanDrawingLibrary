@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import hashlib
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
@@ -17,9 +18,103 @@ HEADERS = ["序号", "项目号", "模具编号", "材质", "截面图", "总宽
            "型材定尺MM", "型材物料编码", "图纸类别cad/pdf/会签版", "模具是否可以正常使用",
            "模具存放地", "模具设计是否兼容挤压机通用化", "型材类型", "备注"]
 
+HEADER_ALIASES: dict[str, tuple[str, ...]] = {
+    "序号": ("序号", "NO", "NO.", "行序"),
+    "项目号": ("项目号", "项目编号", "项目名称", "项目"),
+    "模具编号": ("模具编号", "图号", "模具图号", "模号", "图纸编号"),
+    "材质": ("材质", "材料", "牌号", "合金牌号"),
+    "截面图": ("截面图", "断面图", "型材截面图", "截面示意图", "图纸截面图"),
+    "总宽（MM）": ("总宽（MM）", "总宽(MM)", "总宽", "宽度（MM）", "宽度(MM)", "宽度", "外形宽（MM）", "外形宽(MM)", "宽(MM)"),
+    "总高（MM）": ("总高（MM）", "总高(MM)", "总高", "高度（MM）", "高度(MM)", "高度", "外形高（MM）", "外形高(MM)", "高(MM)"),
+    "型材定尺MM": ("型材定尺MM", "型材定尺（MM）", "型材定尺(MM)", "定尺MM", "定尺（MM）", "定尺(MM)", "定尺长度", "定尺", "型材定尺"),
+    "型材物料编码": ("型材物料编码", "物料编码", "料号", "ERP编码"),
+    "图纸类别cad/pdf/会签版": ("图纸类别CAD/PDF/会签版", "图纸类别", "图纸类型", "文件类别", "图纸格式"),
+    "模具是否可以正常使用": ("模具是否可以正常使用", "模具使用情况", "是否可以正常使用", "是否正常使用", "模具状态", "使用状态"),
+    "模具存放地": ("模具存放地", "存放地", "存放位置", "模具位置"),
+    "模具设计是否兼容挤压机通用化": ("模具设计是否兼容挤压机通用化", "挤压机兼容性", "是否兼容挤压机通用化", "挤压机通用化"),
+    "型材类型": ("型材类型", "截面类型"),
+    "备注": ("备注", "说明"),
+}
+
 
 def _normal(value):
-    return re.sub(r"\s+", "", str(value or "")).upper()
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    return re.sub(r"\s+", "", text).upper()
+
+
+def _accepted_header_tokens(custom_mapping=None):
+    """构建标准 15 列各自允许的归一化表头集合，支持 NFKC、显式别名与人工映射。"""
+    canonical_norm = [_normal(h) for h in HEADERS]
+    canonical_to_idx = {norm: idx for idx, norm in enumerate(canonical_norm)}
+    accepted = []
+    for col_idx, canonical in enumerate(HEADERS):
+        tokens = {_normal(canonical)}
+        for alias in HEADER_ALIASES.get(canonical, ()):
+            norm_alias = _normal(alias)
+            if norm_alias:
+                tokens.add(norm_alias)
+        accepted.append(tokens)
+
+    if custom_mapping:
+        for key, value in dict(custom_mapping).items():
+            # 支持 {列索引/标准列名: 自定义表头或列表} 与 {实际表头: 标准列名} 两种方向
+            target_idx = None
+            if isinstance(key, int) and 0 <= key < len(HEADERS):
+                target_idx = key
+            elif _normal(key) in canonical_to_idx:
+                target_idx = canonical_to_idx[_normal(key)]
+
+            if target_idx is not None:
+                items = value if isinstance(value, (list, tuple, set)) else [value]
+                for item in items:
+                    norm_item = _normal(item)
+                    if norm_item:
+                        accepted[target_idx].add(norm_item)
+            elif _normal(value) in canonical_to_idx:
+                norm_key = _normal(key)
+                if norm_key:
+                    accepted[canonical_to_idx[_normal(value)]].add(norm_key)
+    return accepted
+
+
+def match_ledger_headers(sheets, custom_mapping=None):
+    """匹配总账工作表中的唯一表头行，返回 (sheet_name, header_row, cells)。"""
+    accepted = _accepted_header_tokens(custom_mapping)
+    matches = []
+    best_partial = None
+
+    for name, cells, _ in sheets:
+        rows = sorted({r for r, _ in cells})
+        for r in rows:
+            mismatches = []
+            matched_count = 0
+            for c, canonical in enumerate(HEADERS):
+                raw_val = cells.get((r, c), (0, ""))[1]
+                norm_val = _normal(raw_val)
+                if norm_val in accepted[c]:
+                    matched_count += 1
+                else:
+                    mismatches.append((c, canonical, str(raw_val or "").strip()))
+            if not mismatches:
+                matches.append((name, r, cells))
+            elif matched_count >= 8:
+                if best_partial is None or matched_count > best_partial[0]:
+                    best_partial = (matched_count, name, r, mismatches)
+
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise ValueError("总账表头不唯一或不匹配，停止入库，不猜测列位置")
+    if best_partial is not None:
+        _, b_name, b_row, b_mismatches = best_partial
+        diff_text = "；".join(
+            f"第{c + 1}列期望「{exp}」实际「{act or '空'}」"
+            for c, exp, act in b_mismatches[:5]
+        )
+        raise ValueError(
+            f"总账表头不唯一或不匹配（{b_name} 第 {b_row + 1} 行存在列差异：{diff_text}），请补充人工表头映射后重试"
+        )
+    raise ValueError("总账表头不唯一或不匹配，停止入库，不猜测列位置")
 
 
 def file_roles(value):
@@ -135,33 +230,25 @@ def classify_stream_change(before_streams, after_streams, picture_touched):
     return True, diff
 
 
-def next_append_row(cells, header):
-    """返回追加行的行号（0 基），即业务数据块最后一行之后隔一行的位置。
-
-    两个坑，都来自「行号取全表最大非空行」的老做法：
-
-    * 空白但带格式的单元格（xlrd ctype=6）也算"非空"。总账模板常把边框/格式刷到
-      第 588 行，于是追加行被推到表尾几百行之外；
-    * 表格下方常有孤立的批注字符（现场实例：第 519 行第 13 列一个 "S"），
-      按最大非空行算会把追加行挪到它后面。
-
-    因此只看业务列（序号/项目号/模具编号）里真正有内容的行：那才是数据块的真实末尾。
-    """
-    business = [
-        r for (r, c), cell in cells.items()
-        if c in (0, 1, 2) and r > header and str(cell[1]).strip()
-    ]
-    return max(business, default=header) + 2
+def next_append_row(cells, header, merges=()):
+    """定位业务数据块后的第一个可用行，返回 Excel 的一基行号。"""
+    content = {(r, c) for (r, c), (kind, value, *_) in cells.items()
+               if kind not in (0, 6) and value not in (None, "")}
+    last_business = max((r for r, c in content if r > header and c in (0, 1, 2)
+                         and str(cells[r, c][1]).strip()), default=header)
+    occupied = {r for r, c in content if c < len(HEADERS)}
+    for low, high, left, _right in merges:
+        if left < len(HEADERS):
+            occupied.update(range(low, high))
+    row = last_business + 1
+    while row in occupied:
+        row += 1
+    return row + 1
 
 
-def supplement_existing(sheets, values):
+def supplement_existing(sheets, values, *, custom_mapping=None):
     """同编号不同文件类型只补空白字段，不覆盖历史业务内容和图片。"""
-    headers = [(name, r, cells) for name, cells, _ in sheets
-               for r in sorted({r for r, _ in cells})
-               if [_normal(cells.get((r,c),(0,''))[1]) for c in range(15)] == list(map(_normal, HEADERS))]
-    if len(headers) != 1:
-        raise ValueError("总账表头不唯一或不匹配")
-    name, header, cells = headers[0]
+    name, header, cells = match_ledger_headers(sheets, custom_mapping=custom_mapping)
     matches = sorted({r for (r,c),cell in cells.items() if r > header and c == 2
                       and _normal(cell[1]) == _normal(values[2])})
     if not matches:
@@ -207,14 +294,9 @@ def supplement_existing(sheets, values):
     return merged, {'edit_sheet':name, 'edit_row':r+1, 'edit_columns':columns}
 
 
-def replacement_values(sheets, values):
+def replacement_values(sheets, values, *, custom_mapping=None):
     """明确替换时只更新识别字段；人工字段、空缺新值保留原行。"""
-    headers = [(name, r, cells) for name, cells, _ in sheets
-               for r in sorted({r for r, _ in cells})
-               if [_normal(cells.get((r,c),(0,''))[1]) for c in range(15)] == list(map(_normal, HEADERS))]
-    if len(headers) != 1:
-        raise ValueError('总账表头不唯一或不匹配')
-    name, header, cells = headers[0]
+    name, header, cells = match_ledger_headers(sheets, custom_mapping=custom_mapping)
     matches = sorted({r for (r,c),cell in cells.items() if r>header and c==2
                       and _normal(cell[1])==_normal(values[2])})
     if len(matches) != 1:
@@ -319,33 +401,26 @@ def _reposition_section_image(app, path, sheet_name, shape_name, target_row, tri
 
 
 def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit_row=None, edit_columns=None,
-                      supplement=False, replace_section=False, section_from_workbook=None,fill_missing_section=False,section_from_row=None):
+                      supplement=False, replace_section=False, section_from_workbook=None,fill_missing_section=False,section_from_row=None, custom_mapping=None):
     """只编辑调用者提供的事务副本；缺少 Excel 或保真失败即报错。"""
     import pythoncom
     before, streams = snapshot(path)
     supplement_values = None
     if supplement and edit_row is None:
-        values, edits = supplement_existing(before, values)
+        values, edits = supplement_existing(before, values, custom_mapping=custom_mapping)
         if edits:
             edit_sheet, edit_row, edit_columns = edits['edit_sheet'], edits['edit_row'], edits['edit_columns']
             section_image = None  # 原行截面图原样保留，不覆盖或叠加。
             supplement_values = values
-    matches = []
-    for name, cells, _ in before:
-        for r in sorted({r for r, _ in cells}):
-            if [_normal(cells.get((r, c), (0, ""))[1]) for c in range(15)] == list(map(_normal, HEADERS)):
-                matches.append((name, r))
-    if len(matches) != 1:
-        raise ValueError("总账表头不唯一或不匹配，停止入库，不猜测列位置")
-    name, header = matches[0]
+    name, header, _ = match_ledger_headers(before, custom_mapping=custom_mapping)
     if edit_sheet is not None and name != edit_sheet:
         raise ValueError("总账工作表与编辑目标不一致")
-    cells = next(cells for sheet, cells, _ in before if sheet == name)
+    cells, target_merges = next((cells, merges) for sheet, cells, merges in before if sheet == name)
     if (edit_row is None or edit_columns is None or 2 in edit_columns) and any(
         _normal(cell[1]) == _normal(values[2]) for (r, c), cell in cells.items()
         if r > header and c == 2 and r+1 != edit_row):
         raise ValueError(f"总账已存在模具编号 {values[2]}，禁止覆盖或重复追加")
-    next_row = edit_row if edit_row is not None else max([header, *[r for r, _ in cells]]) + 2
+    next_row = edit_row if edit_row is not None else next_append_row(cells, header, target_merges)
     if not isinstance(next_row, int) or next_row <= header+1:
         raise ValueError("不能编辑总账表头")
     columns = set(edit_columns if edit_row is not None and edit_columns is not None else set(range(15))-{4})
@@ -372,6 +447,8 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         scratch = app.Workbooks.Add()  # 必须先有工作簿，才能设置手动计算。
         app.Calculation = -4135
         app.CalculateBeforeSave = False
+        scratch.Close(SaveChanges=False)
+        scratch = None
         book = app.Workbooks.Open(str(Path(path).resolve()), UpdateLinks=0, ReadOnly=False,
                                   IgnoreReadOnlyRecommended=True, AddToMru=False)
         if book.ReadOnly:
@@ -388,10 +465,20 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                         for s in book.Worksheets}
         # 复制格式，不复制历史记录内容、公式或图片。
         if edit_row is None:
+            target_range = sheet.Range(f"A{next_row}:O{next_row}")
+            if target_range.HasFormula is not False:
+                raise ValueError("总账追加目标行包含公式，禁止覆盖")
+            for shape in sheet.Shapes:
+                if (int(shape.TopLeftCell.Row) <= next_row <= int(shape.BottomRightCell.Row)
+                        and int(shape.TopLeftCell.Column) <= len(HEADERS)):
+                    raise ValueError("总账追加目标行已有图片或其他图形，禁止覆盖")
+            shape = None
+            target_range = None
             sheet.Range(f"A{next_row-1}:O{next_row-1}").Copy()
             sheet.Range(f"A{next_row}:O{next_row}").PasteSpecial(Paste=-4122)
             app.CutCopyMode = False
             sheet.Rows(next_row).RowHeight = sheet.Rows(next_row-1).RowHeight
+        target_range = None
         for c, value in enumerate(values, 1):
             if c-1 in columns and (edit_row is not None or value not in (None, "")):
                 cell = sheet.Cells(next_row, c)
@@ -505,14 +592,31 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                 if any(value != current[r][c] for r, row in enumerate(previous) for c, value in enumerate(row)
                            if not (oldname == name and start_row+r == next_row and start_col+c-1 in columns)):
                     raise ValueError("总账历史公式变化，禁止写回")
+        sheet = None
         book.Close(SaveChanges=False)
         book = None
     finally:
+        # 必须先释放子级 COM 代理并 gc.collect()，再调用 app.Quit()，否则退出阶段触发 0x80010108
+        shape = picture = inserted = cell = target_range = sheet = None
         if book is not None:
-            book.Close(SaveChanges=False)
+            try:
+                book.Close(SaveChanges=False)
+            except Exception:
+                pass
+            book = None
+        if scratch is not None:
+            try:
+                scratch.Close(SaveChanges=False)
+            except Exception:
+                pass
+            scratch = None
+        gc.collect()
         if app is not None:
-            app.Quit()
-        book = sheet = scratch = app = None
+            try:
+                app.Quit()
+            except Exception:
+                pass
+            app = None
         gc.collect()
         pythoncom.CoUninitialize()
     after, after_streams = snapshot(path)
@@ -530,8 +634,13 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
             raise ValueError(f"总账私有图片流变化，禁止写回（{diff['detail']}）")
         picture_stream_change = diff
     for (oldname, oldcells, merges), (_, newcells, newmerges) in zip(before, after):
-        if merges != newmerges or any(newcells.get(k) != v for k, v in oldcells.items()
-            if not (edit_row is not None and oldname == name and k[0]+1 == next_row and k[1] in columns)):
+        if merges != newmerges or any(
+            newcells.get(k) != v for k, v in oldcells.items()
+            if not (oldname == name and k[0]+1 == next_row and (
+                (edit_row is not None and k[1] in columns)
+                or (edit_row is None and k[1] < len(HEADERS) and v[0] in (0, 6))
+            ))
+        ):
             raise ValueError("总账旧单元格内容变化，禁止写回")
     actual = next(c for n, c, _ in after if n == name)
     for c, value in enumerate(values):

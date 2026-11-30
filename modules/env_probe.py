@@ -136,6 +136,60 @@ def _check_com_progid(prog_id: str) -> str:
         return ""
 
 
+def _extract_exe_path(command: str) -> str:
+    text = str(command or "").strip()
+    if not text:
+        return ""
+    if text.startswith('"') and '"' in text[1:]:
+        return text[1:text.index('"', 1)].strip()
+    match = re.search(r"(.+?\.exe)(?=\s|$)", text, re.IGNORECASE)
+    return match.group(1).strip() if match else text.split()[0]
+
+
+def _read_clsid_local_server(clsid: str) -> str:
+    if not clsid:
+        return ""
+    for subkey in (f"CLSID\\{clsid}\\LocalServer32", f"Wow6432Node\\CLSID\\{clsid}\\LocalServer32"):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, subkey) as key:
+                val, _ = winreg.QueryValueEx(key, "")
+                exe_path = _extract_exe_path(str(val))
+                if exe_path:
+                    return exe_path
+        except OSError:
+            continue
+    return ""
+
+
+def _inspect_excel_com_server(prog_id: str) -> dict[str, Any]:
+    """解析 Excel.Application 实际指向的 COM 进程，区分真 Microsoft Excel 与 WPS。"""
+    clsid = _check_com_progid(prog_id)
+    if not clsid:
+        return {"clsid": "", "server_path": "", "provider": "none", "is_wps": False}
+    server_path = _read_clsid_local_server(clsid)
+    lowered = server_path.lower()
+    exe_name = os.path.basename(server_path).lower() if server_path else ""
+    is_wps = bool(
+        exe_name in {"et.exe", "wps.exe"}
+        or "kingsoft" in lowered
+        or "wps office" in lowered
+    )
+    if is_wps:
+        provider = "wps"
+    elif exe_name == "excel.exe" or "microsoft office" in lowered:
+        provider = "microsoft"
+    elif server_path:
+        provider = "other"
+    else:
+        provider = "unknown"
+    return {
+        "clsid": clsid,
+        "server_path": server_path,
+        "provider": provider,
+        "is_wps": is_wps,
+    }
+
+
 def collect_environment_report(settings: Settings) -> EnvironmentReport:
     """探测本机 Windows / Python / Node / Git / AutoCAD 2027 / Excel / 依赖包状态。"""
     components: List[ComponentStatus] = []
@@ -187,7 +241,8 @@ def collect_environment_report(settings: Settings) -> EnvironmentReport:
     )
 
     # Excel COM
-    excel_clsid = _check_com_progid(settings.excel.com_prog_id)
+    excel_com = _inspect_excel_com_server(settings.excel.com_prog_id)
+    excel_clsid = excel_com["clsid"]
     excel_exe = ""
     for candidate in (
         r"C:\Program Files\Microsoft Office\Root\Office16\EXCEL.EXE",
@@ -196,13 +251,29 @@ def collect_environment_report(settings: Settings) -> EnvironmentReport:
         if Path(candidate).is_file():
             excel_exe = candidate
             break
+    server_path = excel_com["server_path"] or excel_exe
+    is_wps = bool(excel_com["is_wps"])
+    if is_wps:
+        excel_version = "WPS Office（兼容接管）"
+        excel_detail = (
+            f"检测到 WPS 接管 Excel.Application（CLSID={excel_clsid}）；"
+            "真 Microsoft Excel 优先，WPS 回写后请核对原表格式"
+        )
+    elif excel_clsid or excel_exe:
+        excel_version = "Microsoft Excel" if (excel_exe or excel_com["provider"] == "microsoft") else "Office 16.0"
+        excel_detail = (
+            f"COM CLSID={excel_clsid}" if excel_clsid else "COM ProgID 未注册"
+        ) + "；XLS 回写需要，查询与 PDF 预览不需要"
+    else:
+        excel_version = ""
+        excel_detail = "COM ProgID 未注册；XLS 回写需要，查询与 PDF 预览不需要"
     components.append(
         ComponentStatus(
             name="Microsoft Excel",
             available=bool(excel_clsid or excel_exe),
-            version="Office 16.0" if (excel_clsid or excel_exe) else "",
-            path=excel_exe,
-            detail=(f"COM CLSID={excel_clsid}" if excel_clsid else "COM ProgID 未注册")+'；XLS 回写需要，查询与 PDF 预览不需要',
+            version=excel_version,
+            path=server_path,
+            detail=excel_detail,
         )
     )
 
@@ -266,7 +337,8 @@ def installer_probe_lines(settings: Settings, autocad_sources: dict[str, str]) -
     source_path = console if console_found else acad
     year = parse_autocad_year(source_path) if acad_found or console_found else None
     version = f" AutoCAD {year}" if year else " AutoCAD"
-    excel = bool(_check_com_progid(settings.excel.com_prog_id))
+    excel_com = _inspect_excel_com_server(settings.excel.com_prog_id)
+    excel = bool(excel_com["clsid"])
     if acad_found and console_found:
         cad_status = f"已找到{version}及批处理组件"
     elif acad_found:
@@ -275,8 +347,12 @@ def installer_probe_lines(settings: Settings, autocad_sources: dict[str, str]) -
         cad_status = f"已找到{version}批处理组件，未找到主程序，部分 CAD 功能可能受影响"
     else:
         cad_status = "未找到 AutoCAD，DWG 拆分与预览受影响"
-    excel_status = ("已找到 Excel 自动化注册信息"
-                    if excel else "未找到 Excel 自动化注册信息，XLS 总账回写可能受影响")
+    if excel_com["is_wps"]:
+        excel_status = "检测到 WPS 表格接管 Excel 自动化接口（真 Microsoft Excel 优先）"
+    elif excel:
+        excel_status = "已找到 Microsoft Excel 自动化注册信息"
+    else:
+        excel_status = "未找到 Excel 自动化注册信息，XLS 总账回写可能受影响"
     summary = [
         f"DWG 拆分与预览：{cad_status}。",
         f"Excel 总账同步：{excel_status}。",
@@ -291,7 +367,13 @@ def installer_probe_lines(settings: Settings, autocad_sources: dict[str, str]) -
         details.append(f"批处理组件来源：{autocad_sources.get('console', '已有配置，已确认文件存在')}")
     if year:
         details.append("显示年份取自本机路径名称。")
-    details.append("Excel：已注册自动化接口" if excel else "Excel：自动化接口未注册")
+    if excel_com["is_wps"]:
+        details.append(f"Excel：WPS 兼容接口（{excel_com['server_path'] or 'et.exe'}）")
+    elif excel:
+        suffix = f"（{excel_com['server_path']}）" if excel_com["server_path"] else ""
+        details.append(f"Excel：已注册自动化接口{suffix}")
+    else:
+        details.append("Excel：自动化接口未注册")
     return [*summary, "PROBE_DETAILS", *details]
 
 

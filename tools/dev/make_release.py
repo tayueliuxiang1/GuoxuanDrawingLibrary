@@ -89,6 +89,14 @@ def check_tag_target(token: str, repo_url: str, tag: str, head: str) -> None:
         sys.exit("已有 tag 未指向本次发布提交，停止公开")
 
 
+def check_branch_head(token: str, repo_url: str, branch: str, head: str) -> None:
+    encoded_branch = urllib.parse.quote(branch, safe="")
+    target = get_optional(token, f"{repo_url}/commits/heads/{encoded_branch}")
+    if target is None or target.get("sha") != head:
+        remote_sha = (target or {}).get("sha", "缺失")
+        sys.exit(f"远端分支 {branch} ({remote_sha[:10]}) 与本地 HEAD ({head[:10]}) 不一致，请先同步推送再发布")
+
+
 def upload_asset(token: str, upload_url: str, path: str) -> dict:
     name = os.path.basename(path)
     size = os.path.getsize(path)
@@ -116,6 +124,7 @@ def main() -> None:
     ap.add_argument("--tag", required=True)
     ap.add_argument("--asset", action="append", default=[])
     ap.add_argument("--name", default="")
+    ap.add_argument("--branch", default="main")
     ap.add_argument("--notes-file", default="")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -123,7 +132,7 @@ def main() -> None:
     owner, repo = parse_remote(git("remote", "get-url", "origin"))
     repo_url = f"{API}/repos/{owner}/{repo}"
     head = git("rev-parse", "HEAD")
-    print(f"仓库 {owner}/{repo}  tag={args.tag}  目标提交={head[:10]}")
+    print(f"仓库 {owner}/{repo}  分支={args.branch}  tag={args.tag}  目标提交={head[:10]}")
     asset_names = [os.path.basename(path) for path in args.asset]
     if not asset_names or len(set(asset_names)) != len(asset_names):
         sys.exit("必须指定至少一个资产，且文件名不得重复")
@@ -143,6 +152,7 @@ def main() -> None:
 
     token = get_token()
     tag = urllib.parse.quote(args.tag, safe="")
+    check_branch_head(token, repo_url, args.branch, head)
     check_tag_target(token, repo_url, args.tag, head)
     existing = get_optional(token, f"{repo_url}/releases/tags/{tag}")
     if existing is not None:
@@ -166,6 +176,7 @@ def main() -> None:
         print(f"  资产已上传: {info['name']}  {info['size']} B")
         print(f"  下载地址: {info['browser_download_url']}")
 
+    check_branch_head(token, repo_url, args.branch, head)
     check_tag_target(token, repo_url, args.tag, head)
     published = call(token, "PATCH", f"{repo_url}/releases/{rel['id']}", {"draft": False})
     print(f"\n完成: {published['html_url']}")

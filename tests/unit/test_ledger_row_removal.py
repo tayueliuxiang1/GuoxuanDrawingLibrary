@@ -7,7 +7,9 @@ import pytest
 
 from core import void_ledger
 from core.drawing_void import BatchVoidService
-from modules.ledger_row_delete import _renumber_sequences, _same_pictures, shifted_snapshot
+from modules.ledger_row_delete import (
+    _pictures, _renumber_sequences, _same_pictures, _verify_saved_workbook_structure, shifted_snapshot,
+)
 from modules.ledger_admission import HEADERS
 
 
@@ -42,6 +44,71 @@ def test_excel_can_normalize_legacy_picture_offsets_but_not_change_image_or_row(
     assert _same_pictures([picture(old)], [picture(normalized)])
     assert not _same_pictures([picture(old)], [picture(normalized, 'changed')])
     assert not _same_pictures([picture(old)], [picture(dict(normalized, row1=11))])
+
+
+@pytest.mark.parametrize(("before", "after", "message"), [
+    ({"ETExtData": b"abc"}, {}, "ETExtData 消失"),
+    ({}, {"ETExtData": b"abc"}, "新增私有流 ETExtData"),
+    ({"ETCellImageData": b"abc"}, {"ETCellImageData": b"xyz"}, "ETCellImageData 内容变化"),
+])
+def test_void_structure_reports_distinct_private_stream_changes(before, after, message):
+    sheets = [("Sheet1", {}, [])]
+    with pytest.raises(ValueError, match=message):
+        _verify_saved_workbook_structure(sheets, sheets, before, after)
+
+
+def test_void_structure_reports_sheet_changes_with_equal_counts():
+    expected = [("Sheet1", {}, [])]
+    _verify_saved_workbook_structure(expected, expected, {}, {})
+    with pytest.raises(ValueError, match="工作表清单变化"):
+        _verify_saved_workbook_structure(expected, [("Renamed", {}, [])], {}, {})
+
+
+def test_void_records_wps_metadata_shrink_after_one_verified_picture_is_removed():
+    sheets = [("Sheet1", {}, [])]
+    before = {"ETExtData": b"a" * 682}
+    after = {"ETExtData": b"b" * 666}
+    assert _verify_saved_workbook_structure(sheets, sheets, before, after, removed_pictures=1) == {
+        "stream": "ETExtData", "before_bytes": 682, "after_bytes": 666,
+    }
+    with pytest.raises(ValueError, match="工作表清单变化"):
+        _verify_saved_workbook_structure(sheets, [], before, after, removed_pictures=1)
+
+
+@pytest.mark.parametrize(("before", "after", "removed"), [
+    ({"ETExtData": b"abc"}, {"ETExtData": b"xy"}, 0),
+    ({"ETExtData": b"abc"}, {"ETExtData": b"xy"}, 2),
+    ({"ETExtData": b"abc"}, {"ETExtData": b""}, 1),
+    ({"ETExtData": b"abc"}, {}, 1),
+    ({"ETExtData": b"abc"}, {"ETExtData": b"xyz"}, 1),
+    ({"ETExtData": b"abc"}, {"ETExtData": b"longer"}, 1),
+    ({"ETExtData": b"abc", "ETCellImageData": b"image"}, {"ETExtData": b"xy", "ETCellImageData": b"image"}, 1),
+])
+def test_void_rejects_unverified_wps_metadata_changes(before, after, removed):
+    sheets = [("Sheet1", {}, [])]
+    with pytest.raises(ValueError, match="ETExtData"):
+        _verify_saved_workbook_structure(sheets, sheets, before, after, removed_pictures=removed)
+
+
+def test_void_counts_only_verified_embedded_picture_on_target_row(monkeypatch):
+    import xlrd
+    from modules import ledger_linker
+
+    monkeypatch.setattr(xlrd, "open_workbook", lambda _: SimpleNamespace(
+        sheet_names=lambda: ["Sheet1"], release_resources=lambda: None,
+    ))
+    monkeypatch.setattr(ledger_linker, "_read_ole2_streams", lambda _: {"Workbook": b"biff"})
+    monkeypatch.setattr(ledger_linker, "_parse_biff8_embedded_drawings", lambda *_: (
+        [("png", b"image")],
+        {"Sheet1": [
+            {"pib": 1, "anchor": {"row1": 589, "row2": 589}},
+            {"pib": 1, "anchor": {"row1": 590, "row2": 590}},
+        ]},
+    ))
+    pictures, removed = _pictures("copy.xls", "Sheet1", 589)
+    assert removed == 1
+    assert len(pictures) == 1
+    assert json.loads(pictures[0][1]) == {"row1": 589, "row2": 589}
 
 
 @pytest.fixture

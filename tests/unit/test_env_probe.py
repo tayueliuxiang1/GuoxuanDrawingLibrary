@@ -82,3 +82,60 @@ def test_probe_host_fields_are_present(monkeypatch):
     assert report.os_info
     assert report.python_version
     assert report.python_executable
+
+
+def test_probe_distinguishes_wps_from_microsoft_excel(monkeypatch):
+    from apps.desktop.views.settings_page import format_probe_lines
+
+    settings = _fake_settings(True, True, True)
+    monkeypatch.setattr(env_probe, "_run_version_cmd", lambda cmd: "vUnit")
+    monkeypatch.setattr(env_probe, "shutil", SimpleNamespace(which=lambda name: f"C:\\tools\\{name}.exe"))
+    monkeypatch.setattr(
+        env_probe,
+        "_check_com_progid",
+        lambda prog_id: "{WPS-CLSID}" if prog_id == "Excel.Application" else "",
+    )
+    monkeypatch.setattr(
+        env_probe,
+        "_read_clsid_local_server",
+        lambda clsid: r"C:\Users\Admin\AppData\Local\Kingsoft\WPS Office\et.exe",
+    )
+    monkeypatch.setattr(
+        env_probe,
+        "Path",
+        lambda value: _FakePath(str(value), False),
+    )
+
+    report = env_probe.collect_environment_report(settings)
+    excel_comp = next(c for c in report.components if c.name == "Microsoft Excel")
+    assert excel_comp.available is True
+    assert "WPS" in excel_comp.version
+    assert "WPS" in excel_comp.detail
+    assert excel_comp.path.endswith("et.exe")
+
+    probe_text = "\n".join(format_probe_lines(report, Path(r"C:\data"), True))
+    assert "WPS 兼容模式" in probe_text
+    assert "真 Microsoft Excel 优先" in probe_text
+
+    installer_text = "\n".join(env_probe.installer_probe_lines(settings, {}))
+    assert "WPS 表格接管 Excel 自动化接口" in installer_text
+
+
+def test_env_check_flags_wps_and_residual_et(monkeypatch):
+    import tools.env_check as env_check
+
+    monkeypatch.setattr(
+        env_check,
+        "_inspect_excel_com",
+        lambda: {"registered": True, "is_wps": True, "server_path": r"C:\WPS\et.exe"},
+    )
+    monkeypatch.setattr(env_check, "_detect_residual_excel_processes", lambda: [])
+    res = env_check.check_excel_environment()
+    assert res["status"] == "WARN"
+    assert res["is_wps"] is True
+    assert "WPS" in res["detail"]
+
+    monkeypatch.setattr(env_check, "_detect_residual_excel_processes", lambda: ["et.exe:4321"])
+    res_proc = env_check.check_excel_environment()
+    assert res_proc["status"] == "WARN"
+    assert "et.exe:4321" in res_proc["detail"]

@@ -30,9 +30,57 @@ ENTRY = ROOT / "tools" / "packaging" / "entry_point.py"
 
 # 每次打包重新生成合规空库模板，保证与当前 schema.sql / manifest 同步
 sys.path.insert(0, str(ROOT))
+from core import __version__ as APP_VERSION  # noqa: E402
 from tools.packaging.make_template_db import build_template_db  # noqa: E402
 
 TEMPLATE_DB = build_template_db(Path(CONF["workpath"]) / "template" / "guoxuan_library.db")
+
+
+def _write_windows_version_file(version_str: str, target: Path) -> str:
+    nums = [int(x) for x in re.findall(r"\d+", version_str)[:4]]
+    while len(nums) < 4:
+        nums.append(0)
+    ver_tuple = tuple(nums[:4])
+    ver_dotted = ".".join(str(x) for x in ver_tuple)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        f"""# UTF-8
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers={ver_tuple},
+    prodvers={ver_tuple},
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable(
+        '080404b0',
+        [
+          StringStruct('CompanyName', '安徽国轩象铝科技有限公司'),
+          StringStruct('FileDescription', '国轩图库管理系统'),
+          StringStruct('FileVersion', '{ver_dotted}'),
+          StringStruct('InternalName', 'GuoxuanDrawingLibrary'),
+          StringStruct('OriginalFilename', 'GuoxuanDrawingLibrary.exe'),
+          StringStruct('ProductName', '国轩图库管理系统'),
+          StringStruct('ProductVersion', '{version_str}'),
+        ]
+      )
+    ]),
+    VarFileInfo([VarStruct('Translation', [2052, 1200])])
+  ]
+)
+""",
+        encoding="utf-8",
+    )
+    return str(target)
+
+
+VERSION_FILE = _write_windows_version_file(APP_VERSION, Path(CONF["workpath"]) / "version_info.txt")
 
 # 只读资源：保持与源码一致的相对目录结构
 datas = [
@@ -157,6 +205,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="GuoxuanDrawingLibrary",
+    version=VERSION_FILE,
     icon=str(ROOT / "apps" / "desktop" / "assets" / "app.ico"),  # exe 图标（资源管理器/任务栏）
     debug=False,
     bootloader_ignore_signals=False,
@@ -178,5 +227,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_v127",
+    name="GuoxuanDrawingLibrary_v129",
 )

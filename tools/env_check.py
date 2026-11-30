@@ -190,46 +190,68 @@ def check_autocad_environment() -> Dict[str, Any]:
     }
 
 
+def _inspect_excel_com() -> Dict[str, Any]:
+    """检查 Excel.Application COM 注册及实际指向的服务进程（Microsoft Excel 或 WPS）。"""
+    if not winreg:
+        return {"registered": False, "is_wps": False, "server_path": ""}
+    try:
+        root_dir = str(Path(__file__).resolve().parents[1])
+        if root_dir not in sys.path:
+            sys.path.insert(0, root_dir)
+        from modules.env_probe import _inspect_excel_com_server
+
+        info = _inspect_excel_com_server("Excel.Application")
+        return {
+            "registered": bool(info["clsid"]),
+            "is_wps": bool(info["is_wps"]),
+            "server_path": str(info["server_path"] or ""),
+        }
+    except Exception:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "Excel.Application"):
+                return {"registered": True, "is_wps": False, "server_path": ""}
+        except Exception:
+            return {"registered": False, "is_wps": False, "server_path": ""}
+
+
 def _check_excel_com_registered() -> bool:
     """检查 Excel.Application COM 注册"""
-    if not winreg:
-        return False
-    try:
-        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "Excel.Application"):
-            return True
-    except Exception:
-        return False
+    return bool(_inspect_excel_com()["registered"])
 
 
 def _detect_residual_excel_processes() -> List[str]:
-    """静默检测当前系统是否存在异常残留的 EXCEL.EXE 后台进程（不强杀）"""
+    """静默检测当前系统是否存在异常残留的 EXCEL.EXE / et.exe 后台进程（不强杀）"""
     pids = []
     if sys.platform != "win32":
         return pids
 
-    try:
-        res = subprocess.run(
-            ["tasklist", "/fi", "imagename eq EXCEL.EXE", "/fo", "csv", "/nh"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        for line in res.stdout.strip().splitlines():
-            line = line.strip()
-            if not line or "没有运行的任务" in line or "No tasks are running" in line:
-                continue
-            parts = [p.strip('"\r\n ') for p in line.split(",")]
-            if len(parts) >= 2 and parts[0].upper() == "EXCEL.EXE":
-                pids.append(parts[1])
-    except Exception:
-        pass
+    for image_name in ("EXCEL.EXE", "et.exe"):
+        try:
+            res = subprocess.run(
+                ["tasklist", "/fi", f"imagename eq {image_name}", "/fo", "csv", "/nh"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            for line in res.stdout.strip().splitlines():
+                line = line.strip()
+                if not line or "没有运行的任务" in line or "No tasks are running" in line:
+                    continue
+                parts = [p.strip('"\r\n ') for p in line.split(",")]
+                if len(parts) >= 2 and parts[0].lower() == image_name.lower():
+                    pids.append(f"{parts[0]}:{parts[1]}")
+        except Exception:
+            pass
     return pids
 
 
 def check_excel_environment() -> Dict[str, Any]:
     """3. 检测 Excel 环境与后台残留进程"""
-    com_ok = _check_excel_com_registered()
+    com_info = _inspect_excel_com()
+    com_ok = bool(com_info["registered"])
+    is_wps = bool(com_info["is_wps"])
+    server_path = str(com_info["server_path"] or "")
     residual_pids = _detect_residual_excel_processes()
 
     if not com_ok:
@@ -238,23 +260,40 @@ def check_excel_environment() -> Dict[str, Any]:
             "detail": "未检测到 Excel.Application COM 注册（Microsoft Excel 可能未安装或未注册）",
             "fix_hint": "建议安装 Microsoft Excel 以便进行高保真写回，或确保系统支持 openpyxl/xlwings",
             "com_registered": False,
+            "is_wps": False,
+            "server_path": "",
             "residual_pids": residual_pids,
         }
 
     if residual_pids:
         return {
             "status": "WARN",
-            "detail": f"检测到 {len(residual_pids)} 个后台残留 EXCEL.EXE 进程 (PID: {', '.join(residual_pids)})",
-            "fix_hint": "建议在任务管理器中结束残留的 EXCEL.EXE 进程，防止文件锁定冲突",
+            "detail": f"检测到 {len(residual_pids)} 个后台残留表格进程 ({', '.join(residual_pids)})",
+            "fix_hint": "建议在任务管理器中结束残留的 EXCEL.EXE / et.exe 进程，防止文件锁定冲突",
             "com_registered": True,
+            "is_wps": is_wps,
+            "server_path": server_path,
             "residual_pids": residual_pids,
+        }
+
+    if is_wps:
+        return {
+            "status": "WARN",
+            "detail": f"检测到 WPS 接管 Excel.Application COM（{server_path or 'et.exe'}），真 Microsoft Excel 优先",
+            "fix_hint": "WPS 兼容模式下建议在回写后抽样核对原总账格式与截面图锚点",
+            "com_registered": True,
+            "is_wps": True,
+            "server_path": server_path,
+            "residual_pids": [],
         }
 
     return {
         "status": "PASS",
-        "detail": "Excel COM 注册正常，且无后台异常残留进程",
+        "detail": "Microsoft Excel COM 注册正常，且无后台异常残留进程",
         "fix_hint": "",
         "com_registered": True,
+        "is_wps": False,
+        "server_path": server_path,
         "residual_pids": [],
     }
 

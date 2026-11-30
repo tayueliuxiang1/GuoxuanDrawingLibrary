@@ -50,10 +50,28 @@ def format_probe_lines(report: EnvironmentReport, root_path: Path, root_rw: bool
         c.available and ("autocad" in c.name.lower() or "accoreconsole" in c.name.lower())
         for c in report.components
     )
-    excel_ok = any(c.available and "excel" in c.name.lower() for c in report.components)
+    excel_comp = next((c for c in report.components if "excel" in c.name.lower()), None)
+    excel_ok = bool(excel_comp and excel_comp.available)
+    excel_is_wps = bool(
+        excel_comp
+        and (
+            "wps" in excel_comp.version.lower()
+            or "wps" in excel_comp.detail.lower()
+            or Path(excel_comp.path).name.lower() in {"et.exe", "wps.exe"}
+        )
+    )
+    if excel_ok and excel_is_wps:
+        excel_line = (
+            f"⚠ Excel：WPS 兼容模式（{excel_comp.path or 'et.exe'}）；"
+            "真 Microsoft Excel 优先，回写后建议复核格式"
+        )
+    elif excel_ok:
+        excel_line = "✔ Excel：已就绪（Microsoft Excel 支持表格读写与数据回填）"
+    else:
+        excel_line = "✘ Excel：未就绪（表格回填功能需安装 Microsoft Excel）"
     lines = [
         f"{'✔' if acad_ok else '✘'} AutoCAD：{'已就绪（支持图纸拆分与预览）' if acad_ok else '未就绪（请确认本机已安装 AutoCAD）'}",
-        f"{'✔' if excel_ok else '✘'} Excel：{'已就绪（支持表格读写与数据回填）' if excel_ok else '未就绪（表格回填功能需安装 Microsoft Excel）'}",
+        excel_line,
         f"{'✔' if root_rw else '✘'} 数据根目录：{'可正常读写' if root_rw else '目录不存在或无读写权限'}（{root_path}）",
     ]
     compat = report.autocad_compatibility

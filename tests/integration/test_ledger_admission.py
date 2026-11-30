@@ -59,15 +59,23 @@ def test_native_excel_appends_section_image_to_temporary_workbook(tmp_path):
             sheet.Cells(1, column).Value2 = header
         sheet.Cells(2, 1).Value2 = 1
         sheet.Cells(2, 3).Value2 = "HISTORICAL-KEEP"
+        sheet.Range("A3:O588").Interior.Color = 15790320
+        sheet.Cells(519, 13).Value2 = "S"
         book.SaveAs(str(path), FileFormat=56)
+        sheet = None
         book.Close(False)
-        book = sheet = None
+        book = None
     finally:
+        import gc
+        sheet = None
         if book is not None:
             book.Close(False)
+            book = None
+        gc.collect()
         if app is not None:
             app.Quit()
-        app = None
+            app = None
+        gc.collect()
         pythoncom.CoUninitialize()
     png = tmp_path / "verified-section.png"
     image = Image.new("RGB", (200, 100), "white")
@@ -81,6 +89,7 @@ def test_native_excel_appends_section_image_to_temporary_workbook(tmp_path):
     try:
         assert result.sheet_by_index(0).cell_value(1, 2) == "HISTORICAL-KEEP"
         assert result.sheet_by_index(0).cell_value(2, 2) == "XL-CN2337-09"
+        assert result.sheet_by_index(0).cell_value(518, 12) == "S"
     finally:
         result.release_resources()
     old_sheets, old_streams = ledger.snapshot(path)
@@ -117,7 +126,12 @@ def test_native_excel_appends_section_image_to_temporary_workbook(tmp_path):
     assert not staged.exists() and original.read_bytes()==b'SYNTHETIC ORIGINAL'
     cells=ledger.snapshot(path)[0][0][1]
     assert cells[2,9][1]=='cad+pdf+会签版' and cells[2,14][1]=='闭合截面'
-    assert max(r for r,c in cells)==2  # 仍是原工作簿原行，不新增重复行。
+    business_rows = {
+        r for (r, c), cell in cells.items()
+        if c in (0, 1, 2) and cell[0] not in (0, 6) and str(cell[1] or "").strip()
+    }
+    assert business_rows == {0, 1, 2}  # 仍是原工作簿原行，不因格式空白单元格或孤立备注新增重复行。
+    assert cells[518, 12][1] == "S"
     assert not list(tmp_path.glob('.guoxuan-ledger-*'))
     assert not Path(str(path)+'.guoxuan.lock').exists()
     with db.connect() as conn:
@@ -455,14 +469,20 @@ def test_native_excel_survives_duplicate_section_shape_name(tmp_path):
         # 第 9 行放一个占用 GX_SECTION_3 这个名字的旧图（模拟行号复用后的遗留图形）
         sheet.Shapes.AddPicture(str(png), False, True, 10, 120, 40, 20).Name = "GX_SECTION_3"
         book.SaveAs(str(path), FileFormat=56)
+        sheet = None
         book.Close(False)
-        book = sheet = None
+        book = None
     finally:
+        import gc
+        sheet = None
         if book is not None:
             book.Close(False)
+            book = None
+        gc.collect()
         if app is not None:
             app.Quit()
-        app = None
+            app = None
+        gc.collect()
         pythoncom.CoUninitialize()
 
     receipt = ledger.append_native_xls(path,

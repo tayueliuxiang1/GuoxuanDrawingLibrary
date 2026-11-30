@@ -130,3 +130,10 @@ def test_installer_sources_match_both_collect_directories() -> None:
         collect = re.search(r'\bCOLLECT\(.*?\bname="([^"]+)"', spec_path.read_text(encoding="utf-8"), re.S)
         assert source and collect, (macro, spec_path)
         assert source.group(1).replace("\\", "/").split("/")[-1] == collect.group(1)
+
+
+def test_exe_spec_configures_windows_version_resource() -> None:
+    spec_text = SPEC.read_text(encoding="utf-8")
+    exe_match = re.search(r"\bexe\s*=\s*EXE\((.*?)\)", spec_text, re.S)
+    assert exe_match, "spec 中未找到 EXE(...) 配置"
+    assert re.search(r"\bversion\s*=", exe_match.group(1)), "GuoxuanDrawingLibrary.spec 的 EXE(...) 未配置 version= 版本资源"

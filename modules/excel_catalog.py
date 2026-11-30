@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,7 +50,8 @@ def _clean_cell(val: Any) -> str:
 
 
 def _normalize_header_token(text: str) -> str:
-    return "".join(ch for ch in (text or "").upper() if not ch.isspace())
+    normalized = unicodedata.normalize("NFKC", str(text or "")).upper()
+    return "".join(ch for ch in normalized if not ch.isspace())
 
 
 def detect_catalog_headers(rows: List[List[str]]) -> Tuple[int, Dict[str, int], List[str]]:
