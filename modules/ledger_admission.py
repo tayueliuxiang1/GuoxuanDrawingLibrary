@@ -221,6 +221,60 @@ def _unique_shape_name(sheet, base):
     return f"{base}_{suffix}"
 
 
+def _shape_anchor(book, sheet_name, shape_name, expected_row):
+    """读回图形的锚点单元格；图形不存在时抛 ValueError（而不是静默放过）。"""
+    try:
+        shape = book.Worksheets(sheet_name).Shapes.Item(shape_name)
+    except Exception:
+        raise ValueError(f"新增截面图锚点验证失败：保存后找不到图形 {shape_name}")
+    try:
+        return int(shape.TopLeftCell.Row), int(shape.TopLeftCell.Column)
+    finally:
+        shape = None
+
+
+def _reposition_section_image(app, path, sheet_name, shape_name, target_row, tries=3):
+    """把跑偏的截面图按当前坐标挪回目标单元格。
+
+    现场证据：插入瞬间 shape.Top 与目标格 Top 完全一致，但保存重开后 Excel
+    把图重新锚到了上方第 15 行（偏移 283.6pt）。这种偏移在只读复核里无法修正，
+    所以这里重新以可写方式打开、按"目标格 Top - 图形 Top"的差值平移再存一次。
+    """
+    for _ in range(max(1, tries)):
+        book = app.Workbooks.Open(str(Path(path).resolve()), UpdateLinks=0, ReadOnly=False,
+                                  IgnoreReadOnlyRecommended=True, AddToMru=False)
+        try:
+            sheet = book.Worksheets(sheet_name)
+            try:
+                shape = sheet.Shapes.Item(shape_name)
+            except Exception:
+                return False
+            if int(shape.TopLeftCell.Row) == target_row and int(shape.TopLeftCell.Column) == 5:
+                return True
+            target_top = float(sheet.Cells(target_row, 5).Top) + 2
+            delta = target_top - float(shape.Top)
+            if abs(delta) < 0.5:
+                return False
+            shape.Top = float(shape.Top) + delta
+            book.CheckCompatibility = False
+            book.Save()
+            shape = sheet = None
+        finally:
+            book.Close(False)
+            book = None
+        # 重新只读复核一次，确认真的落在目标单元格
+        verify = app.Workbooks.Open(str(Path(path).resolve()), UpdateLinks=0, ReadOnly=True,
+                                    IgnoreReadOnlyRecommended=True, AddToMru=False)
+        try:
+            row, col = _shape_anchor(verify, sheet_name, shape_name, target_row)
+            if row == target_row and col == 5:
+                return True
+        finally:
+            verify.Close(False)
+            verify = None
+    return False
+
+
 def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit_row=None, edit_columns=None,
                       supplement=False, replace_section=False, section_from_workbook=None,fill_missing_section=False,section_from_row=None):
     """只编辑调用者提供的事务副本；缺少 Excel 或保真失败即报错。"""
@@ -303,6 +357,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                 cell.Value2 = value
                 cell = None
         image_name = None
+        anchor_corrected = False
         if replace_section and (section_image or section_from_workbook):
             # 仅处理目标行 E 列锚定的普通图片，跨行/跨列及 WPS 私有图像不猜测替换。
             if edit_row is None:
@@ -376,21 +431,24 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         book = app.Workbooks.Open(str(Path(path).resolve()), UpdateLinks=0, ReadOnly=True,
                                   IgnoreReadOnlyRecommended=True, AddToMru=False)
         if image_name:
-            try:
-                inserted = book.Worksheets(name).Shapes.Item(image_name)
-            except Exception:
-                raise ValueError(f"新增截面图锚点验证失败：保存后找不到图形 {image_name}")
-            actual_row = int(inserted.TopLeftCell.Row)
-            actual_col = int(inserted.TopLeftCell.Column)
+            actual_row, actual_col = _shape_anchor(book, name, image_name, next_row)
             if actual_row != next_row or actual_col != 5:
-                # 目标行的 Y 坐标被上方零高行压塌时，Excel 会把图片判给更靠上的行。
-                collapsed = abs(float(book.Worksheets(name).Cells(actual_row, 5).Top) - anchor_top) < 2
-                raise ValueError(
-                    f"新增截面图锚点验证失败：{Path(path).name} 第 {next_row} 行，图形 {image_name} "
-                    f"实际锚在 R{actual_row}C{actual_col}，期望 R{next_row}C5"
-                    f"（目标格 Top={anchor_top:.1f}，图形 Top={float(inserted.Top):.1f}"
-                    + ("；两者位置一致，说明目标行上方存在行高为 0 的行，把坐标压塌了"
-                       if collapsed else "；请检查该行截面图列是否被合并或有同名图形") + "）")
+                # 现场证据：插入瞬间 shape.Top 与目标格 Top 一致，但保存重开后
+                # Excel 把这个图重新锚到了上方的行（实测偏移 283.6pt，正好跨 15 行）。
+                # 与其整批入库失败，不如按当前坐标把图挪回目标单元格再存一次。
+                book.Close(SaveChanges=False)
+                book = None
+                if _reposition_section_image(app, path, name, image_name, next_row):
+                    anchor_corrected = True
+                book = app.Workbooks.Open(str(Path(path).resolve()), UpdateLinks=0, ReadOnly=True,
+                                          IgnoreReadOnlyRecommended=True, AddToMru=False)
+                actual_row, actual_col = _shape_anchor(book, name, image_name, next_row)
+                if actual_row != next_row or actual_col != 5:
+                    raise ValueError(
+                        f"新增截面图锚点验证失败：{Path(path).name} 第 {next_row} 行，图形 {image_name} "
+                        f"实际锚在 R{actual_row}C{actual_col}，期望 R{next_row}C5"
+                        f"（目标格 Top={anchor_top:.1f}，已自动纠位仍未生效；"
+                        f"请检查该行截面图列是否被合并，或总账里是否有同名图形）")
             inserted = None
         for oldname, _, _ in before:
             # 使用原范围，避免新行改变 UsedRange 的尺寸。
@@ -431,6 +489,9 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
     if image_name:
         # 同名图形会被 Excel 顶掉名字，实际写入的名字可能就是带后缀的那个，必须回传真实值。
         receipt['section_shape_name'] = image_name
+    if anchor_corrected:
+        # 保存后 Excel 把图重新锚到了别的行，已按坐标纠回目标单元格。
+        receipt['section_anchor_corrected'] = True
     if supplement_values is not None:
         receipt['values'] = list(values)
     return receipt

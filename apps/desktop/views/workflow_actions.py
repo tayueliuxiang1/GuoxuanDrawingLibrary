@@ -9,6 +9,7 @@ import uuid
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMessageBox, QPlainTextEdit, QVBoxLayout
 from PySide6.QtCore import Qt
 from core.admission import AdmissionService, filename_key, metadata
+from core.admission_batch import describe_failure
 from core.database import LOCKED_REVIEW_STATUSES
 from core.hashing import sha256_file
 from apps.desktop.error_display import friendly_exception
@@ -155,7 +156,7 @@ def admission_check(ctx, ids, *, only_auto=False):
             result['versions'].update({r['id']:r['version'] for r in rows})
             result['groups'].append({'drawing_no':number,'ids':[r['id'] for r in rows],'files':destinations})
             occupied.update(destinations)
-        except Exception as exc:result['blocked'].append(f'#{did}：{friendly_exception(exc)}')
+        except Exception as exc:result['blocked'].append(f'#{did}：{describe_failure(exc)}')
     result['checks']+=['检查对象：已保存的图号、状态、独立校验标记、拆分文件及目录同名冲突',
                       '未保存的表单输入不在本次检查中；请先仅保存信息。',
                       '此为只读预检；总账占用、版本变化等以提交时的完整检查为准。']

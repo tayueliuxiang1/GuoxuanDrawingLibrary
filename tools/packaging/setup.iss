@@ -10,11 +10,11 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.9"
+#define MyAppVersion "0.1.10"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v121"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v122"
 #define ProbeSourceDir "..\..\dist\env_probe_tool_rel4"
 ; 安装包与卸载项的图标，与主程序 exe 用同一份品牌图标
 #define BrandIcon "..\..\apps\desktop\assets\app.ico"
@@ -36,6 +36,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
+; 主程序与探测器都是 x64 PE，纯 32 位系统装完也起不来，编译期就挡掉
+ArchitecturesAllowed=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Languages]
@@ -49,8 +51,11 @@ Name: "quicklaunchicon"; Description: "创建快速启动栏快捷方式"; Group
 
 [Files]
 Source: "{#SourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-; 合规空库已由 spec 打进 _internal/database/，随本条整体复制，安装即就位
-Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 正式库（_internal\database\guoxuan_library.db）必须从通配复制里排除：
+; 它是业务数据，不是程序文件。以前用 ignoreversion 整体覆盖，等于每次升级都用空库冲掉图纸记录。
+Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Excludes: "database\guoxuan_library.db,database\guoxuan_library.db-*"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 空库模板只在目标不存在时落位（全新安装），已有工位的数据一律保留；卸载也不删。
+Source: "{#SourceDir}\_internal\database\guoxuan_library.db"; DestDir: "{app}\_internal\database"; Flags: onlyifdoesntexist uninsneveruninstall
 ; 安装向导专用探测工具（console CLI，独立 _internal 子目录，绝不与主程序混放）
 Source: "{#ProbeSourceDir}\{#ProbeExeName}"; DestDir: "{app}\EnvProbe"; Flags: ignoreversion
 Source: "{#ProbeSourceDir}\_internal\*"; DestDir: "{app}\EnvProbe\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -72,9 +77,9 @@ Filename: "{app}\{#MyAppExeName}"; Description: "立即启动 {#MyAppName}"; Fla
 ; 写成 [Run] 会直接 CreateProcess 失败（错误码 2）中断整个安装。
 
 [UninstallDelete]
-; 删除程序自身目录（Inno Setup 默认只删 [Files] 清单内的文件，空目录需显式清理）
-; ProgramData 用户数据刻意保留
-Type: filesandordirs; Name: "{app}\_internal\logs"
+; 只清程序自身产生的目录。日志是用户排查依据，只在目录已空时移除，
+; 不能用 filesandordirs 把运行期日志一并删掉。
+Type: dirifempty; Name: "{app}\_internal\logs"
 Type: filesandordirs; Name: "{app}\EnvProbe"
 
 [Code]
