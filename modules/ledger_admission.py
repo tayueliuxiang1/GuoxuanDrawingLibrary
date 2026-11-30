@@ -354,7 +354,12 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
             with Image.open(section_image) as image:
                 iw, ih = image.size
             sheet.Rows(next_row).RowHeight = max(72, sheet.Rows(next_row).RowHeight)
+            if sheet.Rows(next_row).Hidden:
+                # 追加行落在被隐藏的空行块里时，行高设了也不可见；
+                # 且隐藏行高度为 0，会让截面图的 Y 坐标塌陷到上面某一行。
+                sheet.Rows(next_row).Hidden = False
             anchor = sheet.Cells(next_row, 5)
+            anchor_top, anchor_left = float(anchor.Top), float(anchor.Left)
             factor = min((anchor.Width-4)/iw, (anchor.Height-4)/ih)
             if factor <= 0:
                 raise ValueError("截面图单元格不可见，停止入库")
@@ -378,9 +383,14 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
             actual_row = int(inserted.TopLeftCell.Row)
             actual_col = int(inserted.TopLeftCell.Column)
             if actual_row != next_row or actual_col != 5:
+                # 目标行的 Y 坐标被上方零高行压塌时，Excel 会把图片判给更靠上的行。
+                collapsed = abs(float(book.Worksheets(name).Cells(actual_row, 5).Top) - anchor_top) < 2
                 raise ValueError(
-                    f"新增截面图锚点验证失败：图形 {image_name} 实际锚在 R{actual_row}C{actual_col}，"
-                    f"期望 R{next_row}C5（请检查该行截面图列是否被合并，或总账里是否有同名图形）")
+                    f"新增截面图锚点验证失败：{Path(path).name} 第 {next_row} 行，图形 {image_name} "
+                    f"实际锚在 R{actual_row}C{actual_col}，期望 R{next_row}C5"
+                    f"（目标格 Top={anchor_top:.1f}，图形 Top={float(inserted.Top):.1f}"
+                    + ("；两者位置一致，说明目标行上方存在行高为 0 的行，把坐标压塌了"
+                       if collapsed else "；请检查该行截面图列是否被合并或有同名图形") + "）")
             inserted = None
         for oldname, _, _ in before:
             # 使用原范围，避免新行改变 UsedRange 的尺寸。

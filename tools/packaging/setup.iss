@@ -10,11 +10,11 @@
 ; 5. 卸载只删程序与快捷方式，保留 ProgramData 用户数据
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.8"
+#define MyAppVersion "0.1.9"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
-#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v120"
+#define SourceDir "..\..\dist\GuoxuanDrawingLibrary_v121"
 #define ProbeSourceDir "..\..\dist\env_probe_tool_rel4"
 ; 安装包与卸载项的图标，与主程序 exe 用同一份品牌图标
 #define BrandIcon "..\..\apps\desktop\assets\app.ico"
@@ -67,9 +67,9 @@ Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#MyAppName}"; Fil
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "立即启动 {#MyAppName}"; Flags: nowait postinstall skipifsilent
-; 重建快捷方式后刷新资源管理器图标缓存，否则桌面可能仍显示旧图标
-Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden skipifsilent nowait
-Filename: "{sys}\ie4uinit.exe"; Parameters: "-ClearIconCache"; Flags: runhidden skipifsilent nowait
+; 图标缓存刷新放在 [Code] 的 CurStepChanged 里做：
+; 32 位安装器的 {sys} 指向 SysWOW64，而 ie4uinit.exe 只在 System32 存在，
+; 写成 [Run] 会直接 CreateProcess 失败（错误码 2）中断整个安装。
 
 [UninstallDelete]
 ; 删除程序自身目录（Inno Setup 默认只删 [Files] 清单内的文件，空目录需显式清理）
@@ -95,6 +95,33 @@ begin
   ProbeMemo.WordWrap := False;
   ProbeMemo.Lines.Add('正在检测，请稍候...');
   ProbeDone := False;
+end;
+
+function IconCacheTool: String;
+begin
+  // ie4uinit.exe 只有 System32 一份；32 位安装器的 sys 常量会重定向到 SysWOW64，那里没有这个文件。
+  // 注意：Pascal 注释用花括号时内部不能再出现花括号，否则注释会被提前闭合。
+  Result := ExpandConstant('{win}\System32\ie4uinit.exe');
+  if not FileExists(Result) then
+    Result := ExpandConstant('{sys}\ie4uinit.exe');
+end;
+
+procedure RefreshIconCache;
+var
+  Tool: String;
+  ResultCode: Integer;
+begin
+  Tool := IconCacheTool;
+  if not FileExists(Tool) then exit;
+  Exec(Tool, '-show', '', SW_HIDE, ewNoWait, ResultCode);
+  Exec(Tool, '-ClearIconCache', '', SW_HIDE, ewNoWait, ResultCode);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { 快捷方式在 [Icons] 里无条件重写，这里补一次图标缓存刷新。 }
+  if CurStep = ssPostInstall then
+    RefreshIconCache;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
