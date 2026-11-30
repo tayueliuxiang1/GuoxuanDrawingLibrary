@@ -83,9 +83,11 @@ RELEASE: HOLD —— 等待文档 docs/真机验收清单_安装升级卸载.md 
 
 | 项 | 值 |
 |---|---|
-| 代码提交 | `8093436` Bump to v0.1.11 and fix stale probes in packaging checks（父 `5bed257`） |
-| 报告提交 | 紧随其后单独提交，避免报告自引用自身哈希 |
-| 推送 | `tools/dev/api_push.py`，远端树与本地 HEAD 一致校验通过 |
+| 推送前本地 | `5bed257`（S0 加固）→ `8093436`（S1–S3 六处改动）→ `0a55953`（本报告） |
+| 远端提交 | `8f46c52`，父提交 `0e4cc6a` |
+| 提交信息 | `docs: record v0.1.11 build evidence and correct the bundle size band` |
+| 推送 | `tools/dev/api_push.py`：先按 A/M/D 重建远端树，比对「远端树 == 本地 HEAD 树」通过，再建提交并更新分支；输出「远端 main 已更新」 |
+| 副作用 | **本地 3 个提交在远端被合并为 1 个**：api_push 以远端 main 为父、按文件差异重建提交，不保留本地提交链。这是该脚本的既定行为，不是丢内容——文件内容逐字节一致（17 个 blob 全部上传） |
 
 ## 本轮新发现（不阻塞，留给下一版）
 
