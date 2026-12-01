@@ -136,6 +136,7 @@ class BatchAdmissionService:
                     expected_group_versions={
                         int(m["id"]): int(m["version"]) for m in members
                     },
+                    allow_cross_volume=True,
                 )
                 last_approved_id = drawing_id
                 confirmed_cnt += len(members)

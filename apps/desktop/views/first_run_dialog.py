@@ -77,7 +77,9 @@ class FirstRunDialog(QDialog):
         layout.addLayout(row)
 
         # 正式入库目录：图纸审核通过后归档的目标文件夹，默认桌面
-        official_hint = QLabel("正式入库目录（图纸审核通过后归档到这里）：")
+        official_hint = QLabel(
+            "正式入库目录（图纸审核通过后归档到这里；与数据根目录同盘可瞬间完成，跨盘将自动校验迁移）："
+        )
         official_hint.setObjectName("MutedText")
         layout.addWidget(official_hint)
         official_row = QHBoxLayout()

@@ -9,6 +9,7 @@ import json
 import getpass
 import os
 import platform
+import shutil
 import threading
 import uuid
 from contextlib import contextmanager, ExitStack
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from core.hashing import sha256_file
+from core.user_facing_error import UserFacingError
 from core.rules.engineering_admission_gate import (
     BLOCKED, INCONCLUSIVE, REVIEW_REQUIRED, evaluate_gate, stable_fingerprint,
 )
@@ -49,13 +51,53 @@ def filename_key(name: str) -> str:
     return name.casefold()
 
 
-def move_no_replace(src: Path, dst: Path) -> None:
-    """同卷不覆盖移动。Windows rename 对已有目标报错；POSIX 使用独占链接。"""
-    if os.name == "nt":
-        os.rename(src, dst)
-    else:
-        os.link(src, dst)
+def move_no_replace(
+    src: Path,
+    dst: Path,
+    *,
+    expected_sha256: str | None = None,
+    allow_cross_volume: bool = False,
+) -> None:
+    """不覆盖移动。同卷直接 rename/hardlink；显式启用跨卷时在目标卷 fsync 校验后原子落位再删源。"""
+    src_st = src.stat()
+    dst_parent_st = dst.parent.stat()
+    if src_st.st_dev == dst_parent_st.st_dev:
+        if os.name == "nt":
+            os.rename(src, dst)
+        else:
+            os.link(src, dst)
+            src.unlink()
+        return
+
+    if not allow_cross_volume:
+        raise UserFacingError("暂存与正式库必须位于同一卷，跨卷移动未启用")
+    if dst.exists():
+        raise FileExistsError(f"目标文件已存在，禁止覆盖: {dst.name}")
+
+    digest = expected_sha256 or sha256_file(src)
+    tmp = dst.parent / f".guoxuan-xfer-{uuid.uuid4().hex[:12]}{dst.suffix}"
+    try:
+        with src.open("rb") as rf, tmp.open("wb") as wf:
+            shutil.copyfileobj(rf, wf, 1024 * 1024)
+            wf.flush()
+            os.fsync(wf.fileno())
+        if sha256_file(tmp) != digest:
+            raise OSError(f"跨卷复制后哈希校验失败: {dst.name}")
+        if os.name == "nt":
+            os.rename(tmp, dst)
+        else:
+            os.link(tmp, dst)
+            tmp.unlink()
+        if sha256_file(dst) != digest:
+            raise OSError(f"跨卷落位后哈希校验失败: {dst.name}")
         src.unlink()
+    except Exception:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        raise
 
 
 class AdmissionService:
@@ -266,13 +308,29 @@ class AdmissionService:
                     predecessor_unmoved = plan.get('replacement') and dst.is_file() and any(
                         other['src']==str(dst) and not Path(other['dst']).exists()
                         and sha256_file(dst)==other['sha256'] for other in plan['files'] if other is not item)
-                    if (not src.is_file() or sha256_file(src) != item["sha256"]
+                    if (
+                        plan.get("allow_cross_volume")
+                        and not predecessor_unmoved
+                        and src.is_file() and sha256_file(src) == item["sha256"]
+                        and dst.is_file() and sha256_file(dst) == item["sha256"]
+                    ):
+                        # 跨卷复制在删源前中断：源文件校验无误，安全清理目标副本。
+                        dst.unlink()
+                    elif (not src.is_file() or sha256_file(src) != item["sha256"]
                             or (dst.exists() and not predecessor_unmoved)):
                         raise AdmissionRecoveryError(f"源文件变化或两侧同时存在: {src}")
                 elif dst.is_file() and sha256_file(dst) == item["sha256"]:
                     src.parent.mkdir(parents=True, exist_ok=True)
                     self._check_path(src)
-                    move_no_replace(dst, src)
+                    if plan.get("allow_cross_volume"):
+                        move_no_replace(
+                            dst,
+                            src,
+                            expected_sha256=item["sha256"],
+                            allow_cross_volume=True,
+                        )
+                    else:
+                        move_no_replace(dst, src)
                     if sha256_file(src) != item["sha256"]:
                         raise AdmissionRecoveryError(f"回滚校验失败: {src}")
                 else:
@@ -323,6 +381,14 @@ class AdmissionService:
                     destinations = {item['dst'] for item in plan['files']} if plan.get('replacement') else set()
                     for item in plan["files"]:
                         dst, src = Path(item["dst"]), Path(item["src"])
+                        if (
+                            plan.get("allow_cross_volume")
+                            and src != dst and src.is_file() and sha256_file(src) == item["sha256"]
+                            and dst.is_file() and sha256_file(dst) == item["sha256"]
+                            and str(src) not in destinations
+                        ):
+                            # 跨卷复制已在目标落盘且数据库已提交，仅未完成删除旧暂存源。
+                            src.unlink()
                         if (not dst.is_file() or sha256_file(dst) != item["sha256"]
                                 or (src != dst and src.exists() and str(src) not in destinations)):
                             raise AdmissionRecoveryError(f"数据库已提交，但文件核验失败: {dst}")
@@ -504,9 +570,9 @@ class AdmissionService:
                          ("admission_operation:" + plan["id"], now))
 
     def execute(self, kind, drawing_id, *, official=None, pending=None, expected_version=None,
-                expected_group_versions=None, **options):
+                expected_group_versions=None, allow_cross_volume: bool = False, **options):
         if kind not in {"approve", "void"}:
-            raise ValueError("不支持的图组操作")
+            raise UserFacingError("不支持的图组操作")
         options.setdefault("reviewer", "local_user")
         if not options["reviewer"] or options["reviewer"] == "local_user":
             options["reviewer"] = getpass.getuser()
@@ -515,7 +581,7 @@ class AdmissionService:
         if kind == "approve":
             options["new_drawing_no"] = str(options.get("new_drawing_no") or "").strip().upper()
             if not options["new_drawing_no"]:
-                raise ValueError("图号不能为空，无法通过审核正式入库")
+                raise UserFacingError("图号不能为空，无法通过审核正式入库")
         official = Path(official).resolve() if official else None
         pending = Path(pending).resolve() if pending else None
         if official and pending and (official.is_relative_to(pending) or pending.is_relative_to(official)):
@@ -569,23 +635,23 @@ class AdmissionService:
                 if src is None or not src.is_file():
                     raise FileNotFoundError(f"关联文件缺失: id={row['id']}")
                 if src.suffix.lower() != "." + str(row["file_format"]).lower():
-                    raise ValueError(f"文件格式与登记不一致: {src.name}")
+                    raise UserFacingError(f"文件格式与登记不一致: {src.name}")
                 self._check_path(src)
                 if row["admission_status"] == "approved":
                     if not official or not src.is_relative_to(official):
-                        raise ValueError("正式文件路径与配置不一致")
+                        raise UserFacingError("正式文件路径与配置不一致")
                     if kind == "approve":
                         dst = src  # 已入库编辑不移动、不重命名既有文件。
                     else:
                         if not pending:
-                            raise ValueError("撤销正式入库需要配置暂存目录")
+                            raise UserFacingError("撤销正式入库需要配置暂存目录")
                         run = str(row["agent_run_id"] or f"lib_{row['library_id']}")
                         if Path(run).name != run or run in {".", ".."}:
-                            raise ValueError("不合法的批次目录")
+                            raise UserFacingError("不合法的批次目录")
                         dst = pending / run / src.name
                 else:
                     if not pending or not src.is_relative_to(pending) or not official:
-                        raise ValueError("仅允许将配置的 PendingReview 拆分件移入正式库")
+                        raise UserFacingError("仅允许将配置的待审核暂存区拆分件移入正式库")
                     # 新入库使用人工最终确认图号，暂存 UUID 只作为内部单元标识。
                     # 已入库编辑仍走上方 dst=src 分支，不批量重命名历史文件。
                     countersigned = bool(row["is_countersigned"])
@@ -605,11 +671,11 @@ class AdmissionService:
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     if any(p.name.rstrip(' .').casefold() == key for p in dst.parent.iterdir()):
                         raise FileExistsError(f"整组停止：文件名冲突 {dst.name}")
-                    if src.stat().st_dev != dst.parent.stat().st_dev:
-                        raise ValueError("暂存与正式库必须位于同一卷，跨卷移动未启用")
+                    if src.stat().st_dev != dst.parent.stat().st_dev and not allow_cross_volume:
+                        raise UserFacingError("暂存与正式库必须位于同一卷，跨卷移动未启用")
                 digest = sha256_file(src)
                 if row["derived_sha256"] and digest != row["derived_sha256"]:
-                    raise ValueError(f"关联文件内容已变化，请重新核对: {src.name}")
+                    raise UserFacingError(f"关联文件内容已变化，请重新核对: {src.name}")
                 files.append({"drawing_id": row["id"], "src": str(src), "dst": str(dst), "sha256": digest})
             # === 统一工程规则入库门禁（单张/批量/自动/内部 API 共用）===
             # 调用方传入的 rule_snapshot/allow_override/reviewer/comment 一律不作为放行依据。
@@ -651,6 +717,7 @@ class AdmissionService:
                     "state": "prepared", "official_root": str(official) if official else None,
                     "pending_root": str(pending) if pending else None, "files": files,
                     "versions": versions, "draft": options,
+                    "allow_cross_volume": bool(allow_cross_volume),
                     "consumed_decision_ids": consumed_decision_ids}
             from modules.ledger_admission import prepare, install
             prepare(self.db, plan, rows, {**options, "primary_id": drawing_id}, resources, self.guard)
@@ -659,7 +726,15 @@ class AdmissionService:
                 for item in files:
                     src, dst = Path(item["src"]), Path(item["dst"])
                     if src != dst:
-                        move_no_replace(src, dst)
+                        if allow_cross_volume:
+                            move_no_replace(
+                                src,
+                                dst,
+                                expected_sha256=item["sha256"],
+                                allow_cross_volume=True,
+                            )
+                        else:
+                            move_no_replace(src, dst)
                     if sha256_file(dst) != item["sha256"]:
                         raise OSError(f"移动后哈希不匹配: {dst.name}")
                 if options.get("simulate_db_error_after_move"):

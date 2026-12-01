@@ -1548,6 +1548,7 @@ class DatabaseManager:
         self, drawing_id: int, *, comment: str = "", reviewer: str = "local_user",
         expected_version: Optional[int] = None, pending_review_dir=None,
         official_library_dir=None, safety_guard=None, expected_group_versions=None,
+        allow_cross_volume: bool = False,
     ) -> str:
         """整组作废；待审件留在原位，已入库件通过可恢复日志撤回。"""
         from core.admission import AdmissionService
@@ -1555,6 +1556,7 @@ class DatabaseManager:
             "void", drawing_id, pending=pending_review_dir, official=official_library_dir,
             comment=comment, reviewer=reviewer, expected_version=expected_version,
             expected_group_versions=expected_group_versions,
+            allow_cross_volume=allow_cross_volume,
         )
         return "void"
 
@@ -1984,7 +1986,7 @@ class DatabaseManager:
         manual_confirmed_material=None, is_countersigned=None, allow_restore_valid=False,
         action: str = "confirm", comment: str = "", reviewer: str = "local_user",
         expected_version: Optional[int] = None, simulate_db_error_after_move: bool = False,
-        expected_group_versions=None,
+        expected_group_versions=None, allow_cross_volume: bool = False,
     ) -> Dict[str, Any]:
         """整组预检、平铺不覆盖移动、单事务提交，失败按持久日志恢复。"""
         from core.admission import AdmissionService
@@ -1996,6 +1998,7 @@ class DatabaseManager:
             action=action, comment=comment, reviewer=reviewer, expected_version=expected_version,
             simulate_db_error_after_move=simulate_db_error_after_move,
             expected_group_versions=expected_group_versions,
+            allow_cross_volume=allow_cross_volume,
         )
 
     def promote_auto_confirmed(
@@ -2007,6 +2010,7 @@ class DatabaseManager:
         failures: Optional[List[str]] = None,
         candidate_ids: Optional[List[int]] = None,
         expected_versions: Optional[Dict[int, int]] = None,
+        allow_cross_volume: bool = False,
     ) -> List[int]:
         """逐组提交预确认图纸；一组失败不阻止其余组，保留失败原因。"""
         with self.connect() as conn:
@@ -2054,7 +2058,8 @@ class DatabaseManager:
                         pending_review_dir=pending_review_dir, safety_guard=safety_guard,
                         action='batch_confirm', comment=comment, reviewer=reviewer,
                         expected_version=int(row.get('version') or 1),
-                        expected_group_versions={int(m['id']):int(m['version']) for m in members})
+                        expected_group_versions={int(m['id']):int(m['version']) for m in members},
+                        allow_cross_volume=allow_cross_volume)
                     promoted_ids.extend(int(m['id']) for m in members)
                 else:
                     self.update_drawing_review(did, new_drawing_no=dno, new_status='confirmed',

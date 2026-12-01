@@ -2874,6 +2874,7 @@ class ReviewPage(QWidget):
                 official_library_dir=self.ctx.official_library_dir,
                 safety_guard=self.ctx.safety_guard,
                 expected_group_versions=self._current_group_versions,
+                allow_cross_volume=True,
             )
         except Exception as exc:
             from core.admission_batch import describe_failure
@@ -3084,7 +3085,7 @@ class ReviewPage(QWidget):
                     f"模具编号：{preview['number']}。将更新原 Excel 第 {preview['edits']['edit_row']} 行并归档旧正式图纸。\n"
                     '存放地、定尺、物料编码及备注等人工字段保留。',
                     '\n'.join(changes),'确认'+action):return False
-            return self._start_version_job(lambda progress:service.execute(preview,reason=reason,progress_cb=progress),
+            return self._start_version_job(lambda progress:service.execute(preview,reason=reason,progress_cb=progress,allow_cross_volume=True),
                 lambda result:self._version_completed(result,restore),'正在准备总账副本和版本归档…')
         except Exception as exc:
             self._version_failed(friendly_exception(exc))
@@ -3279,6 +3280,7 @@ class ReviewPage(QWidget):
                     comment=self.comment_edit.text().strip(),
                     expected_version=self._current_drawing_version,
                     expected_group_versions=self._current_group_versions,
+                    allow_cross_volume=True,
                 )
             else:
                 eff_action = (
@@ -3296,7 +3298,13 @@ class ReviewPage(QWidget):
                 )
                 self._persist_optional_title_and_material(cur_id)
         except Exception as exc:
-            msg = f"保存失败（已保留当前输入，未发生跳转）：{friendly_exception(exc)}"
+            from core.admission_batch import describe_failure
+            reason = (
+                describe_failure(exc)
+                if isinstance(exc, ValueError) and any("\u4e00" <= ch <= "\u9fff" for ch in str(exc or ""))
+                else friendly_exception(exc)
+            )
+            msg = f"保存失败（已保留当前输入，未发生跳转）：{reason}"
             self._show_guidance(msg, "error")
             self.status_banner.setText(f"⚠ {msg}")
             if new_status == "confirmed":
@@ -3537,6 +3545,7 @@ class ReviewPage(QWidget):
                 safety_guard=self.ctx.safety_guard,
                 failures=failures,
                 candidate_ids=preflight['ready'], expected_versions=preflight['versions'],
+                allow_cross_volume=True,
             )
         except Exception as exc:
             promoted=list(getattr(exc,'promoted_ids',[]))

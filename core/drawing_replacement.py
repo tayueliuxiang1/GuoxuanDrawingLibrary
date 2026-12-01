@@ -10,6 +10,7 @@ import uuid
 
 from core.admission import AdmissionService, metadata, filename_key, move_no_replace
 from core.hashing import sha256_file
+from core.user_facing_error import UserFacingError
 from modules import ledger_admission as ledger
 from modules.drawing_identity import normalize_drawing_no
 
@@ -194,10 +195,10 @@ class DrawingReplacementService:
         result['confirmation_token']=token(result)
         return result
 
-    def execute(self, preview, *, reason, progress_cb=None):
+    def execute(self, preview, *, reason, progress_cb=None, allow_cross_volume: bool = False):
         progress=progress_cb or (lambda text:None)
         if not reason.strip():
-            raise ValueError('请填写替换或恢复原因')
+            raise UserFacingError('请填写替换或恢复原因')
         service=self.admission
         with service.exclusive(),ExitStack() as resources:
             progress('正在重新核对确认后的文件和总账…')
@@ -228,10 +229,11 @@ class DrawingReplacementService:
                 files.append({'drawing_id':row['id'],'src':source['path'],'dst':str(destination),'sha256':source['sha256']})
             for item in files:
                 service._check_path(Path(item['dst']))
-                if Path(item['src']).stat().st_dev!=Path(item['dst']).parent.stat().st_dev:
-                    raise ValueError('版本替换仅支持同卷移动')
+                if Path(item['src']).stat().st_dev!=Path(item['dst']).parent.stat().st_dev and not allow_cross_volume:
+                    raise UserFacingError('版本替换暂未启用跨卷移动')
             plan={'id':operation,'database':str(self.db.db_path.resolve()),'kind':'approve','state':'prepared',
                   'official_root':fresh['official'],'pending_root':fresh['pending'],'archive_root':str(archive),
+                  'allow_cross_volume':bool(allow_cross_volume),
                   'files':files,'replacement':fresh,'versions':{r['id']:r['version'] for r in rows}}
             options={'new_drawing_no':fresh['number'],'drawing_title':fresh['title'],
                      'manual_confirmed_material':str(fresh['values'][3] or ''),'reviewer':getpass.getuser(),
@@ -262,7 +264,15 @@ class DrawingReplacementService:
             try:
                 progress('正在归档旧图纸并安装新版本…')
                 for item in files:
-                    move_no_replace(Path(item['src']),Path(item['dst']))
+                    if allow_cross_volume:
+                        move_no_replace(
+                            Path(item['src']),
+                            Path(item['dst']),
+                            expected_sha256=item['sha256'],
+                            allow_cross_volume=True,
+                        )
+                    else:
+                        move_no_replace(Path(item['src']),Path(item['dst']))
                     if sha256_file(item['dst'])!=item['sha256']:
                         raise OSError('版本文件移动后哈希不一致')
                 ledger.install(plan,resources)

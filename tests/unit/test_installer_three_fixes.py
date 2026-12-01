@@ -102,6 +102,7 @@ def test_business_chinese_error_passes_through() -> None:
         "审校阻断列表在确认后发生变化，请重新预览后再清理",
         "没有确认要删除的记录",
         "清理文件与隔离目录必须同卷，已保留此项",
+        "暂存与正式库必须位于同一卷，跨卷移动未启用",
     ]
     for msg in cases:
         assert friendly_exception(UserFacingError(msg)) == msg

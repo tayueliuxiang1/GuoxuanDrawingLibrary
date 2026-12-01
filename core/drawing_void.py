@@ -48,7 +48,7 @@ class BatchVoidService:
                     expected_version=expected[members[0]['id']],
                     expected_group_versions={row['id']: expected[row['id']] for row in members},
                     pending_review_dir=self.pending, official_library_dir=self.official,
-                    safety_guard=self.guard)
+                    safety_guard=self.guard, allow_cross_volume=True)
                 result['voided_records'] += len(members)
                 result['voided_ids'].extend(row['id'] for row in members)
             except AdmissionRecoveryError:

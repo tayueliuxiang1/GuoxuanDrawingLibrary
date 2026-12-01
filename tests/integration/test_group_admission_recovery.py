@@ -499,3 +499,41 @@ def test_staging_collision_preserves_original_split_names_before_any_copy(bundle
         db.stage_run_units_to_pending_review("stage_conflict", pending)
     assert not list((pending / "stage_conflict").iterdir())
     assert all(not r["staging_file_path"] for r in db.list_drawings_by_run("stage_conflict"))
+
+
+def test_cross_volume_is_supported_atomically_when_enabled(bundle, monkeypatch):
+    _, _, official, _, _, sources = bundle
+    real_stat = Path.stat
+
+    def other_device(path, *args, **kwargs):
+        st = real_stat(path, *args, **kwargs)
+        if path == official or path.parent == official:
+            values = list(st)
+            values[2] = st.st_dev + 1
+            return os.stat_result(values)
+        return st
+
+    monkeypatch.setattr(Path, "stat", other_device)
+    approve(bundle, allow_cross_volume=True)
+    assert all(not p.exists() for p in sources)
+    assert {p.name for p in official.iterdir()} == {"GX001.dwg", "GX001.pdf", "GX001会签.pdf"}
+    assert (official / "GX001.dwg").read_bytes() == b"SYNTHETIC:GX001.dwg"
+
+
+def test_cross_volume_rollback_restores_pending_on_db_failure(bundle, monkeypatch):
+    _, _, official, _, _, _ = bundle
+    real_stat = Path.stat
+
+    def other_device(path, *args, **kwargs):
+        st = real_stat(path, *args, **kwargs)
+        if path == official or path.parent == official:
+            values = list(st)
+            values[2] = st.st_dev + 1
+            return os.stat_result(values)
+        return st
+
+    monkeypatch.setattr(Path, "stat", other_device)
+    with pytest.raises(RuntimeError, match="simulated db commit failure"):
+        approve(bundle, allow_cross_volume=True, simulate_db_error_after_move=True)
+    assert not list(official.iterdir())
+    assert {p.name for p in bundle[1].joinpath("batch").iterdir()} == {"GX001.dwg", "GX001.pdf", "GX001会签.pdf"}
