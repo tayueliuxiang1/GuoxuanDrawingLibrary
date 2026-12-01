@@ -561,6 +561,8 @@ class LedgerPage(QWidget):
         self._current_import_id = int(result["import_id"])
         self._thumb_cache.clear()
         self.refresh()
+        from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
+        schedule_html_catalog_publish(self.ctx)
         if self.on_data_changed:
             self.on_data_changed()
         self.import_finished.emit(result)

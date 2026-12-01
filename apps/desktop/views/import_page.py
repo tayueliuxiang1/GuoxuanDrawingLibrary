@@ -1423,6 +1423,8 @@ class ImportPage(QWidget):
                 level="WARNING", extra={"error": result["cache_write_error"]},
             )
         self._load_saved_ledger_info()
+        from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
+        schedule_html_catalog_publish(self.ctx)
         if self.on_data_changed:
             self.on_data_changed()
         self.ledger_finished.emit(result)

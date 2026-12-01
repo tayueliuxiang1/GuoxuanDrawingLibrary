@@ -134,17 +134,34 @@ def create_application(
             except Exception:
                 pass
         if dlg.exec():
+            selected_root_path = Path(dlg.selected_root).expanduser().resolve()
             ctx.settings.app.data_root = dlg.selected_root
+            if (selected_root_path / "database" / "guoxuan_library.db").is_file():
+                ctx.settings.app.separate_data_directory = (selected_root_path != ctx.project_root.resolve())
             ctx.settings.app.first_run_completed = True
-            # 正式入库目录：既写入配置（下次启动生效），也立即更新运行时 ctx
+            # 正式入库目录：既写入配置（下次启动生效），也立即授权并更新运行时 ctx
             if dlg.selected_official_library:
-                ctx.settings.paths.official_library = dlg.selected_official_library
                 try:
-                    ctx.official_library_dir = dlg.selected_official_library
-                except Exception:
-                    pass
+                    official_target = Path(dlg.selected_official_library).expanduser().resolve()
+                    official_target.mkdir(parents=True, exist_ok=True)
+                    ctx.official_library_dir = official_target
+                    ctx.settings.paths.official_library = str(official_target)
+                except Exception as exc:
+                    from PySide6.QtWidgets import QMessageBox
+                    from apps.desktop.error_display import friendly_exception
+
+                    QMessageBox.warning(
+                        None,
+                        "正式入库目录设置未生效",
+                        f"未能启用所选正式入库目录（{dlg.selected_official_library}）：{friendly_exception(exc)}\n"
+                        f"当前仍使用：{ctx.official_library_dir}",
+                    )
             if dlg.selected_ledger_xls:
                 ctx.db.set_state("last_ledger_excel_path", dlg.selected_ledger_xls)
+            ctx.db.set_state(
+                "auto_publish_html_catalog",
+                "1" if getattr(dlg, "auto_publish_html_catalog", True) else "0",
+            )
             ctx.config_manager.save_local(ctx.settings)
             ctx.db.set_state("data_root", dlg.selected_root)
 

@@ -172,6 +172,14 @@ class SettingsPage(QWidget):
         root_row.addWidget(browse_root)
         form_lay.addRow("数据根目录:", root_row)
 
+        official_row = QHBoxLayout()
+        self.official_library_edit = QLineEdit()
+        browse_official = QPushButton("浏览...")
+        browse_official.clicked.connect(self._browse_official_library)
+        official_row.addWidget(self.official_library_edit, 1)
+        official_row.addWidget(browse_official)
+        form_lay.addRow("正式入库目录:", official_row)
+
         si_lay.addWidget(form_card)
 
         # 图库数据备份上移至数据根目录下方，打开即完整可见
@@ -369,10 +377,16 @@ class SettingsPage(QWidget):
         if d:
             self.data_root_edit.setText(d)
 
+    def _browse_official_library(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, "选择正式入库目录", self.official_library_edit.text())
+        if d:
+            self.official_library_edit.setText(d)
+
     def load_from_settings(self) -> None:
         s = self.ctx.settings
         self.data_root_edit.setText(str(self.ctx.config_manager.data_root) if self.ctx.config_manager.explicit_data_root
                                    else s.app.data_root or str(self.ctx.config_manager.data_root))
+        self.official_library_edit.setText(str(self.ctx.official_library_dir))
         self._separate_data_directory = bool(
             s.app.separate_data_directory or self.ctx.config_manager.explicit_data_root
         )
@@ -400,6 +414,19 @@ class SettingsPage(QWidget):
                     "当前图库已有数据或由启动环境指定目录，不能直接切换；请单独迁移或从隔离恢复目录启动。配置未保存。"
                 )
                 return
+        # 更新正式入库目录（即使已有数据也允许立即切换正式库输出目录）
+        raw_official = self.official_library_edit.text().strip()
+        if raw_official:
+            resolved_official = Path(raw_official).expanduser().resolve()
+            if resolved_official != self.ctx.official_library_dir:
+                try:
+                    resolved_official.mkdir(parents=True, exist_ok=True)
+                    self.ctx.official_library_dir = resolved_official
+                    s.paths.official_library = str(resolved_official)
+                except Exception as exc:
+                    self.settings_status_lbl.setText(f"正式入库目录无效或受限：{friendly_exception(exc)}，配置未保存。")
+                    return
+
         # 仅更新数据根目录；其余未展示字段（AutoCAD / Excel / AI 等）保持原配置不变
         s.app.separate_data_directory = separate
         s.app.data_root = raw_root
@@ -416,9 +443,11 @@ class SettingsPage(QWidget):
         saved_path = self.ctx.config_manager.save_local(s)
         self.ctx.db.set_state("data_root", s.app.data_root)
         self.ctx.reload_ai_provider()
+        from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
+        schedule_html_catalog_publish(self.ctx)
         self.run_probe()
         self.on_settings_saved()
-        self.settings_status_lbl.setText(f"✔ 配置已保存至：{saved_path}；数据目录设置重启后生效，不自动搬移已有文件。")
+        self.settings_status_lbl.setText(f"✔ 配置已保存至：{saved_path}；正式入库目录已立即生效。")
         self.settings_status_lbl.setStyleSheet("color: #15803D; font-weight: 600;")
 
     def _backup_action(self,kind):

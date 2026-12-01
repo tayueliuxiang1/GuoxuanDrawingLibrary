@@ -620,6 +620,9 @@ class QueryPage(QWidget):
         self.open_official_dir_btn = QPushButton("打开正式图库")
         self.open_official_dir_btn.setToolTip("打开当前配置的正式入库目录")
         self.open_official_dir_btn.clicked.connect(self.open_official_directory)
+        self.open_html_catalog_btn = QPushButton("网页图库查询")
+        self.open_html_catalog_btn.setToolTip("根据当前正式入库目录与总账 Excel 生成/刷新型材图库查询.html 并打开")
+        self.open_html_catalog_btn.clicked.connect(self.open_html_catalog_query)
         self.refresh_btn = QPushButton("刷新")
         self.refresh_btn.clicked.connect(self.refresh)
 
@@ -627,6 +630,7 @@ class QueryPage(QWidget):
         head.addWidget(self.unlinked_btn)
         head.addWidget(self.ambiguous_img_btn)
         head.addWidget(self.open_official_dir_btn)
+        head.addWidget(self.open_html_catalog_btn)
         head.addWidget(self.refresh_btn)
         root.addLayout(head)
 
@@ -2110,6 +2114,26 @@ class QueryPage(QWidget):
 
     def open_official_directory(self) -> Tuple[bool, str]:
         return self.open_local_file(str(self.ctx.official_library_dir), locate=False)
+
+    def open_html_catalog_query(self) -> Tuple[bool, str]:
+        from apps.desktop.html_catalog_sync import publish_html_catalog_from_ctx
+
+        try:
+            result = publish_html_catalog_from_ctx(self.ctx)
+        except Exception as exc:
+            QMessageBox.warning(self, "生成网页查询页失败", friendly_exception(exc))
+            return False, str(exc)
+        if not result:
+            QMessageBox.information(
+                self,
+                "尚未关联总账 Excel",
+                "请先在「图纸导入」或「数据回填 / 历史总账」中选中历史总账 Excel，系统将自动在总账同目录生成「型材图库查询.html」与 _同步工具。",
+            )
+            return False, "未配置总账 Excel"
+        self.action_feedback_lbl.setText(
+            f"✔ 已同步网页图库查询：{result['html_path']}（{result['item_count']} 条，嵌图 {result['image_count']} 张）"
+        )
+        return self.open_local_file(result["html_path"], locate=False)
 
     def _open_aux_dialog(self, mode: str) -> None:
         if self._latest_import_id is None:

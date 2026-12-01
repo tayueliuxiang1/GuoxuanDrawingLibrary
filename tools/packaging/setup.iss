@@ -11,7 +11,7 @@
 ; 5. 当前卸载清单保留业务库与运行期日志
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.19"
+#define MyAppVersion "0.1.21"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"

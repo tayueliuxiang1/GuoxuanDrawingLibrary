@@ -2911,6 +2911,8 @@ class ReviewPage(QWidget):
         self._batch_complete_notice = False
         self.refresh(preferred_drawing_id=next_pending_id)
         self.status_banner.setText("")
+        from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
+        schedule_html_catalog_publish(self.ctx)
         if self.on_data_changed:
             self.on_data_changed()
         return True
@@ -3100,6 +3102,8 @@ class ReviewPage(QWidget):
             self._last_approved_id=result['drawing_ids'][0]
             self.set_batch_scope('',target_drawing_id=result['drawing_ids'][0],status_filter='approved')
             self._show_guidance(action+'完成；原 Excel 已同步，旧版本已留档。','success')
+            from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
+            schedule_html_catalog_publish(self.ctx)
             if self.on_data_changed:self.on_data_changed()
             return True
         except Exception as exc:
@@ -3323,6 +3327,8 @@ class ReviewPage(QWidget):
             return False
 
         if new_status == "confirmed":
+            from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
+            schedule_html_catalog_publish(self.ctx)
             self.ctx.emit_event(
                 "REVIEW_CONFIRMED",
                 f"人工确认通过：{new_no}",
@@ -4015,6 +4021,9 @@ class ReviewPage(QWidget):
         elif failures:
             message += " 原因：" + "；".join(failures[:3])
 
+        if confirmed_cnt > 0:
+            from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
+            schedule_html_catalog_publish(self.ctx)
         last_id = result.get('last_approved_id')
         if last_id is not None:
             self._last_approved_id = int(last_id)

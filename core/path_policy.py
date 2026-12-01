@@ -219,6 +219,23 @@ class PathPolicy:
                 return True
         return False
 
+    def authorize_runtime_scope_root(self, scope: PathScope, target_root: str | Path) -> Path:
+        """仅在生产模式下允许运行时更新正式入库/待审目录授权，测试及受保护路径严格禁止。"""
+        if self.mode_name != "PRODUCTION":
+            raise PathSecurityError(f"安全拦截：当前模式 ({self.mode_name}) 禁止动态扩展目录作用域")
+        if scope not in {PathScope.OFFICIAL_LIBRARY, PathScope.PENDING_REVIEW}:
+            raise PathSecurityError(f"安全拦截：不允许运行时修改作用域 {scope.value}")
+
+        resolved = Path(target_root).expanduser().resolve(strict=False)
+        PathPolicy.assert_no_reparse_ancestors(resolved)
+        if self._is_under_any(resolved, self.readonly_roots + self.denied_roots):
+            raise UnauthorizedPathError(f"安全拦截：禁止将 {scope.value} 指向只读或受保护目录 -> {resolved}")
+
+        current = self.allowed_roots.get(scope, ())
+        updated = tuple(dict.fromkeys((*current, resolved)))
+        self.allowed_roots = MappingProxyType({**self.allowed_roots, scope: updated})
+        return resolved
+
     def assert_no_protected_hardlink(self, target: Path, *, access: AccessMode, scope: PathScope) -> Optional[FileIdentity]:
         """校验目标文件不存在指向受保护资产或高风险跨区硬链接。"""
         ident = inspect_handle_identity(target, follow_reparse=False)

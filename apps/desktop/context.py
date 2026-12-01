@@ -136,8 +136,13 @@ class AppContext:
         candidate = Path(value).expanduser().resolve()
         if candidate == self._pending_review_dir:
             return
+        if not self.is_isolated_db and hasattr(self, "safety_guard") and hasattr(self, "path_policy"):
+            self.safety_guard.assert_writable(candidate, operation="configure_pending_review")
+            self.path_policy.authorize_runtime_scope_root(PathScope.PENDING_REVIEW, candidate)
         self.path_policy.authorize(candidate, scope=PathScope.PENDING_REVIEW, access=AccessMode.WRITE)
         self._pending_review_dir = candidate
+        if hasattr(self, "rejected_cleanup"):
+            self.rejected_cleanup.pending_dir = candidate
 
     @property
     def official_library_dir(self) -> Path:
@@ -148,8 +153,13 @@ class AppContext:
         candidate = Path(value).expanduser().resolve()
         if candidate == self._official_library_dir:
             return
+        if not self.is_isolated_db and hasattr(self, "safety_guard") and hasattr(self, "path_policy"):
+            self.safety_guard.assert_writable(candidate, operation="configure_official_library")
+            self.path_policy.authorize_runtime_scope_root(PathScope.OFFICIAL_LIBRARY, candidate)
         self.path_policy.authorize(candidate, scope=PathScope.OFFICIAL_LIBRARY, access=AccessMode.WRITE)
         self._official_library_dir = candidate
+        if hasattr(self, "rejected_cleanup"):
+            self.rejected_cleanup.official_dir = candidate
 
     def _ensure_default_library_if_empty(self) -> None:
         libs = self.db.list_libraries(active_only=True)

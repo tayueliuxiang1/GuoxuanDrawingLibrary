@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -35,6 +36,8 @@ class FirstRunDialog(QDialog):
         self.selected_root: str = default_root
         self.selected_official_library: str = default_official_library
         self.selected_ledger_xls: str = default_ledger_xls
+        self._official_manually_edited: bool = False
+        self.auto_publish_html_catalog: bool = True
 
         layout = QVBoxLayout(self)
         layout.setSpacing(14)
@@ -84,6 +87,7 @@ class FirstRunDialog(QDialog):
         layout.addWidget(official_hint)
         official_row = QHBoxLayout()
         self.official_edit = QLineEdit(default_official_library)
+        self.official_edit.textEdited.connect(self._mark_official_edited)
         official_browse = QPushButton("浏览目录...")
         official_browse.clicked.connect(self._browse_official)
         official_row.addWidget(self.official_edit, 1)
@@ -101,6 +105,12 @@ class FirstRunDialog(QDialog):
         ledger_row.addWidget(self.ledger_edit, 1)
         ledger_row.addWidget(ledger_browse)
         layout.addLayout(ledger_row)
+
+        self.html_catalog_chk = QCheckBox(
+            "选中正式入库目录与总账后，自动在总账同目录形成标准查询格局（型材图库/正式入库、_同步工具 与 型材图库查询.html）"
+        )
+        self.html_catalog_chk.setChecked(True)
+        layout.addWidget(self.html_catalog_chk)
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
@@ -130,11 +140,15 @@ class FirstRunDialog(QDialog):
         if chosen:
             self.path_edit.setText(chosen)
 
+    def _mark_official_edited(self) -> None:
+        self._official_manually_edited = True
+
     def _browse_official(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
             self, "选择正式入库目录", self.official_edit.text() or self._desktop_path()
         )
         if chosen:
+            self._official_manually_edited = True
             self.official_edit.setText(chosen)
 
     def _browse_ledger(self) -> None:
@@ -146,6 +160,8 @@ class FirstRunDialog(QDialog):
         )
         if chosen:
             self.ledger_edit.setText(chosen)
+            if not self._official_manually_edited:
+                self.official_edit.setText(str(Path(chosen).resolve().parent / "型材图库" / "正式入库"))
 
     def _confirm(self) -> None:
         text = self.path_edit.text().strip()
@@ -159,4 +175,5 @@ class FirstRunDialog(QDialog):
             except Exception:
                 pass
         self.selected_ledger_xls = self.ledger_edit.text().strip()
+        self.auto_publish_html_catalog = bool(self.html_catalog_chk.isChecked())
         self.accept()
