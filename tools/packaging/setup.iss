@@ -33,8 +33,8 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 ; 安装到用户文档目录：每用户独立、普通权限可写（图纸入库需写库），无需管理员
 DefaultDirName={userdocs}\GuoxuanDrawingLibrary
-; 不从注册表继承旧路径，也不让用户改目标目录；新测试机只会落到固定目录。
-UsePreviousAppDir=no
+; 不显示目录选择页；继承旧路径但由 InitializeWizard 清洗，只保留真实目录。
+UsePreviousAppDir=yes
 DisableDirPage=yes
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -53,6 +53,11 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 [Languages]
 ; 使用项目内自带的简体中文语言包（Inno Setup 默认安装不含中文）
 Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
+
+[Messages]
+; 安装器启动阶段看不到 Pascal 代码，只能覆盖 Inno 自身文案，直接告诉现场怎么处理。
+; 不要写 {sys} 这类花括号常量，Pascal/消息解析会把注释提前闭合。
+LdrCannotExecTemp=无法在临时目录执行安装程序。通常是安装包被 Windows 锁定、临时目录权限异常或安全软件拦截。请先右键安装包“属性”勾选“解除锁定”，把 TEMP/TMP 指向当前用户下的 GDLSetupTemp 目录，或临时退出安全软件后重试。安装程序已中止。
 
 [Tasks]
 ; 桌面快捷方式不再做成可选项：它是常用入口，做成任务后静默安装/升级时不会创建，
@@ -127,8 +132,29 @@ begin
   ProbeMemo.SelStart := 0;
 end;
 
+procedure SanitizeInstallDir;
+var
+  Dir, DefaultDir: String;
+begin
+  DefaultDir := ExpandConstant('{userdocs}\GuoxuanDrawingLibrary');
+  if not Assigned(WizardForm.DirEdit) then exit;
+
+  Dir := Trim(WizardForm.DirEdit.Text);
+  // 旧卸载记录把安装包 exe 当成安装目录时，必须丢弃，否则 Windows 无法访问该路径。
+  if (Dir = '') or FileExists(Dir) or (CompareText(ExtractFileExt(Dir), '.exe') = 0) then
+  begin
+    WizardForm.DirEdit.Text := DefaultDir;
+    exit;
+  end;
+
+  // 真实存在的历史安装目录继续保留，避免覆盖升级时丢库；不存在的异常路径回退默认目录。
+  if (not DirExists(Dir)) and (CompareText(Dir, DefaultDir) <> 0) then
+    WizardForm.DirEdit.Text := DefaultDir;
+end;
+
 procedure InitializeWizard;
 begin
+  SanitizeInstallDir;
   { 安装文件复制完成后展示环境探测页（此时 exe 已就位） }
   ProbePage := CreateCustomPage(wpInstalling, '外部环境自检', '正在扫描本机外部软件，请稍候...');
   ProbeDetailsToggle := TNewCheckBox.Create(ProbePage);
