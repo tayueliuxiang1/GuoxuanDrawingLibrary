@@ -283,6 +283,12 @@ class MainWindow(QMainWindow):
             self._last_refresh_at[page_key] = time.monotonic()
             return
 
+        # 从导航栏或待审核徽标常规切回「图纸审核」时，自动退出由导入/查询跳转带来的临时批次筛选，
+        # 避免跨页面来回切换后审核页一直停留在旧批次/只看已确认列表。
+        if page_key == "review" and self.review_page.has_temporary_scope():
+            self.review_page.clear_batch_scope(refresh=False)
+            self._dirty_pages.add("review")
+
         now = time.monotonic()
         is_dirty = page_key in self._dirty_pages
         within_throttle = (

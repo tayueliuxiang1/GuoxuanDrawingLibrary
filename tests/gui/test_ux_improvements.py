@@ -188,3 +188,118 @@ class TestSettingsPersistence:
 
         import_page._save_last_import_dir(str(custom_dir))
         assert import_page._get_start_dir() == str(custom_dir.resolve())
+
+
+class TestImportAndReviewStateLifecycle:
+    """导入批结果不跨重启常驻、审核页常规切换退出临时批次范围测试"""
+
+    def test_import_page_does_not_resurrect_last_run_after_restart(self, test_ctx, tmp_path):
+        from apps.desktop.views.import_page import ImportPage
+
+        ctx = test_ctx.ctx
+        src = tmp_path / "src_restart.dwg"
+        src.write_bytes(b"SRC")
+        stg = ctx.pending_review_dir / "agt_old_run" / "u1.dwg"
+        stg.parent.mkdir(parents=True, exist_ok=True)
+        stg.write_bytes(b"STG")
+
+        from core.hashing import sha256_file
+        ctx.db.add_drawing_record(
+            library_id=ctx.active_library_id,
+            agent_run_id="agt_old_run",
+            unit_id="u_old_1",
+            source_file_path=str(src),
+            source_sha256=sha256_file(src),
+            source_name="src_restart.dwg",
+            file_format="dwg",
+            layout_or_page="Model",
+            drawing_no="CN2306-01",
+            derived_file_path=str(stg),
+            derived_sha256=sha256_file(stg),
+            staging_file_path=str(stg),
+            review_status="confirmed",
+        )
+        ctx.db.set_state(ImportPage.STATE_KEY_LAST_RUN_ID, "agt_old_run")
+
+        # 模拟重启软件后新建 ImportPage 实例：不得自动回显上一轮旧批次结果
+        restarted_page = ImportPage(ctx)
+        assert restarted_page._current_run_id == ""
+        assert restarted_page.results_tree.topLevelItemCount() == 0
+        assert "暂无" in restarted_page.result_summary_lbl.text()
+        assert restarted_page.clear_results_btn.isEnabled() is False
+
+        # 本轮内显式显示后再点击清空显示，状态彻底重置
+        restarted_page._current_run_id = "agt_old_run"
+        restarted_page.refresh()
+        assert restarted_page.results_tree.topLevelItemCount() == 1
+        assert restarted_page.clear_results_btn.isEnabled() is True
+        restarted_page.clear_results_btn.click()
+        assert restarted_page._current_run_id == ""
+        assert restarted_page.results_tree.topLevelItemCount() == 0
+        assert restarted_page.clear_results_btn.isEnabled() is False
+
+    def test_review_page_exits_batch_scope_when_navigating_via_sidebar(self, test_ctx, tmp_path):
+        from core.hashing import sha256_file
+
+        win = test_ctx
+        ctx = win.ctx
+        src = tmp_path / "src_nav.dwg"
+        src.write_bytes(b"SRC_NAV")
+        stg1 = ctx.pending_review_dir / "agt_done" / "u1.dwg"
+        stg2 = ctx.pending_review_dir / "agt_pending" / "u2.dwg"
+        for p, data in ((stg1, b"DONE"), (stg2, b"PEND")):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+
+        id_done = ctx.db.add_drawing_record(
+            library_id=ctx.active_library_id,
+            agent_run_id="agt_done",
+            unit_id="u_done",
+            source_file_path=str(src),
+            source_sha256=sha256_file(src),
+            source_name="src_nav.dwg",
+            file_format="dwg",
+            layout_or_page="Model1",
+            drawing_no="CN2306-01",
+            derived_file_path=str(stg1),
+            derived_sha256=sha256_file(stg1),
+            staging_file_path=str(stg1),
+            review_status="confirmed",
+        )
+        with ctx.db.connect() as conn:
+            conn.execute("UPDATE drawings SET admission_status='approved' WHERE id=?", (id_done,))
+
+        ctx.db.add_drawing_record(
+            library_id=ctx.active_library_id,
+            agent_run_id="agt_pending",
+            unit_id="u_pend",
+            source_file_path=str(src),
+            source_sha256=sha256_file(src),
+            source_name="src_nav.dwg",
+            file_format="dwg",
+            layout_or_page="Model2",
+            drawing_no="CN2306-02",
+            derived_file_path=str(stg2),
+            derived_sha256=sha256_file(stg2),
+            staging_file_path=str(stg2),
+            review_status="pending_review",
+        )
+
+        # 1. 从导入页跳转「查看本批审核结果」：进入临时批次筛选
+        win._handle_goto_review_batch("agt_done", None)
+        QApplication.processEvents()
+        assert win.stack.currentWidget() is win.review_page
+        assert win.review_page._batch_run_id == "agt_done"
+        assert win.review_page.status_filter.currentData() == "all"
+        assert win.review_page.exit_scope_btn.isVisible() is True
+
+        # 2. 切到其他页面再通过常规导航切回「图纸审核」（即使在节流窗口内）应自动退出临时筛选
+        win.navigate_to("dashboard")
+        QApplication.processEvents()
+        win.navigate_to("review")
+        QApplication.processEvents()
+        assert win.review_page._batch_run_id == ""
+        assert win.review_page.status_filter.currentData() == "pending_queue"
+        assert win.review_page.exit_scope_btn.isVisible() is False
+        assert win.review_page.drawings_table.rowCount() == 1
+        assert win.review_page._drawings_cache[0]["drawing_no"] == "CN2306-02"

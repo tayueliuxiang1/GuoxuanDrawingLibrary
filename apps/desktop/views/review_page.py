@@ -818,6 +818,7 @@ class ReviewPage(QWidget):
 
         self._batch_run_id: str = ""
         self._focused_drawing_id: Optional[int] = None
+        self._has_jump_scope: bool = False
         self._batch_complete_notice: bool = False
         self._nav_history: List[int] = []
         self._suppress_history_push: bool = False
@@ -999,6 +1000,12 @@ class ReviewPage(QWidget):
         l_lay.setContentsMargins(10, 10, 10, 10)
         l_lay.setSpacing(6)
 
+        self.exit_scope_btn = QPushButton("退出批次筛选 · 返回待审列表")
+        self.exit_scope_btn.setObjectName("WarningOutlineButton")
+        self.exit_scope_btn.setVisible(False)
+        self.exit_scope_btn.clicked.connect(self.clear_batch_scope)
+        l_lay.addWidget(self.exit_scope_btn)
+
         self.status_filter = QComboBox()
         self.status_filter.addItem("待审核列表（默认）", "pending_queue")
         self.status_filter.addItem("全部图纸", "all")
@@ -1016,6 +1023,7 @@ class ReviewPage(QWidget):
         self.status_filter.addItem("疑似作废", "suspected_void")
         self.status_filter.addItem("已作废", "void_confirmed")
         self.status_filter.addItem("全部作废(疑似+已作废)", "void_any")
+        self.status_filter.activated.connect(self._on_user_filter_activated)
         self.status_filter.currentIndexChanged.connect(self.refresh)
         l_lay.addWidget(self.status_filter)
 
@@ -1424,10 +1432,20 @@ class ReviewPage(QWidget):
         """设置当前审核页的批次上下文与目标定位图纸。"""
         self._batch_run_id = agent_run_id.strip()
         self._focused_drawing_id = int(target_drawing_id) if only_target and target_drawing_id is not None else None
+        self._has_jump_scope = True
         self._batch_complete_notice = False
         self.status_filter.setEnabled(self._focused_drawing_id is None)
         self.drawing_search_edit.setEnabled(self._focused_drawing_id is None)
-        self.clear_scope_action.setVisible(bool(self._batch_run_id) or self._focused_drawing_id is not None)
+        has_scope = bool(self._batch_run_id) or self._focused_drawing_id is not None
+        self.clear_scope_action.setVisible(has_scope)
+        if hasattr(self, "exit_scope_btn"):
+            if self._focused_drawing_id is not None:
+                self.exit_scope_btn.setText("退出单图定位 · 返回待审列表")
+            elif self._batch_run_id:
+                self.exit_scope_btn.setText("退出本批结果筛选 · 返回待审列表")
+            else:
+                self.exit_scope_btn.setText("返回待审核列表（默认）")
+            self.exit_scope_btn.setVisible(has_scope or (status_filter not in (None, "pending_queue")))
 
         if target_drawing_id is not None:
             self._current_drawing_id = int(target_drawing_id)
@@ -1445,17 +1463,32 @@ class ReviewPage(QWidget):
 
         self.refresh(preferred_drawing_id=target_drawing_id)
 
-    def clear_batch_scope(self) -> None:
+    def has_temporary_scope(self) -> bool:
+        """当前审核页是否处于由导入/查询跳转进入的临时筛选上下文中。"""
+        return bool(self._batch_run_id or self._focused_drawing_id is not None or self._has_jump_scope)
+
+    def _on_user_filter_activated(self, _index: int = -1) -> None:
+        # 用户在审核页主动切换下拉筛选时，保留用户主动选择而不被切页自动重置。
+        if not self._batch_run_id and self._focused_drawing_id is None:
+            self._has_jump_scope = False
+            if hasattr(self, "exit_scope_btn"):
+                self.exit_scope_btn.setVisible(False)
+
+    def clear_batch_scope(self, _checked: bool = False, *, refresh: bool = True) -> None:
         self._batch_run_id = ""
         self._focused_drawing_id = None
+        self._has_jump_scope = False
         self.status_filter.setEnabled(True)
         self.drawing_search_edit.setEnabled(True)
         self._batch_complete_notice = False
         self.clear_scope_action.setVisible(False)
+        if hasattr(self, "exit_scope_btn"):
+            self.exit_scope_btn.setVisible(False)
         self.status_filter.blockSignals(True)
         self.status_filter.setCurrentIndex(0)
         self.status_filter.blockSignals(False)
-        self.refresh()
+        if refresh:
+            self.refresh()
 
     # ------------------------------------------------------------------
     # 状态门禁与表刷新

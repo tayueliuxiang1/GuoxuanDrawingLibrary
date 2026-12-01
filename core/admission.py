@@ -267,6 +267,10 @@ class AdmissionService:
             self._check_path(src)
             self._check_path(dst)
             roots = [Path(plan[k]).resolve() for k in ("official_root", "pending_root") if plan.get(k)]
+            for extra_root in plan.get("source_official_roots") or []:
+                extra = Path(extra_root).resolve()
+                self._check_path(extra)
+                roots.append(extra)
             if plan.get('replacement'):
                 base=Path(plan['official_root']).resolve().parent/'VersionArchive'
                 roots.append(base)
@@ -614,7 +618,7 @@ class AdmissionService:
                             [row["library_id"], row["unit_id"], *ids],
                         ).fetchone():
                             raise ValueError("同一拆分单元已存在正式入库记录，禁止重复写入")
-            files, names = [], set()
+            files, names, source_official_roots = [], set(), set()
             for row in rows:
                 meta = metadata(row)
                 if row["review_status"] in _LOCKED:
@@ -638,8 +642,21 @@ class AdmissionService:
                     raise UserFacingError(f"文件格式与登记不一致: {src.name}")
                 self._check_path(src)
                 if row["admission_status"] == "approved":
-                    if not official or not src.is_relative_to(official):
+                    if not official or (pending and (src == pending or src.is_relative_to(pending))):
                         raise UserFacingError("正式文件路径与配置不一致")
+                    if not src.is_relative_to(official):
+                        # 允许用户在设置页切换正式入库目录后，继续作废或编辑此前已入库到旧正式目录的图纸；
+                        # 仍通过 SafetyGuard 可写校验、原始总图排重校验与下方 SHA-256 校验保证安全。
+                        with self.db.connect() as conn:
+                            source_paths = [
+                                r[0]
+                                for r in conn.execute(
+                                    "SELECT DISTINCT source_file_path FROM drawings WHERE COALESCE(source_file_path,'')!=''"
+                                )
+                            ]
+                        if any(src == Path(p).resolve() for p in source_paths):
+                            raise PermissionError("安全拦截：禁止移动原始工程总图")
+                        source_official_roots.add(str(src.parent.resolve()))
                     if kind == "approve":
                         dst = src  # 已入库编辑不移动、不重命名既有文件。
                     else:
@@ -719,6 +736,8 @@ class AdmissionService:
                     "versions": versions, "draft": options,
                     "allow_cross_volume": bool(allow_cross_volume),
                     "consumed_decision_ids": consumed_decision_ids}
+            if source_official_roots:
+                plan["source_official_roots"] = sorted(source_official_roots)
             from modules.ledger_admission import prepare, install
             prepare(self.db, plan, rows, {**options, "primary_id": drawing_id}, resources, self.guard)
             self._write(plan)  # 失败则尚未发生任何文件移动。

@@ -137,3 +137,11 @@ def test_exe_spec_configures_windows_version_resource() -> None:
     exe_match = re.search(r"\bexe\s*=\s*EXE\((.*?)\)", spec_text, re.S)
     assert exe_match, "spec 中未找到 EXE(...) 配置"
     assert re.search(r"\bversion\s*=", exe_match.group(1)), "GuoxuanDrawingLibrary.spec 的 EXE(...) 未配置 version= 版本资源"
+
+
+def test_setup_iss_supports_clean_upgrade_and_uninstall() -> None:
+    text = ISS.read_text(encoding="utf-8-sig")
+    assert "CloseApplications=force" in text
+    assert "[InstallDelete]" in text
+    assert "CurUninstallStepChanged" in text
+    assert "ForceStopRunningApp" in text

@@ -290,9 +290,14 @@ class ImportPage(QWidget):
         self.expand_all_btn.clicked.connect(lambda: self._set_all_groups_expanded(True))
         self.collapse_all_btn = QPushButton("全部折叠")
         self.collapse_all_btn.clicked.connect(lambda: self._set_all_groups_expanded(False))
+        self.clear_results_btn = QPushButton("清空显示")
+        self.clear_results_btn.setToolTip("仅清空本页处理结果展示，不会删除已拆分或已入库的图纸")
+        self.clear_results_btn.setEnabled(False)
+        self.clear_results_btn.clicked.connect(self.clear_current_results)
         sum_row.addWidget(self.result_summary_lbl, 1)
         sum_row.addWidget(self.expand_all_btn)
         sum_row.addWidget(self.collapse_all_btn)
+        sum_row.addWidget(self.clear_results_btn)
         rc_lay.addLayout(sum_row)
 
         self.results_tree = QTreeWidget()
@@ -1010,6 +1015,8 @@ class ImportPage(QWidget):
 
             voided_count = sum(normalize_void_status(row.get('void_status')) == VOID_STATUS_CONFIRMED for row in rows)
             rows = [row for row in rows if normalize_void_status(row.get('void_status')) != VOID_STATUS_CONFIRMED]
+            has_content = bool(self._current_run_id or rows or self._batch_failures or voided_count)
+            self.clear_results_btn.setEnabled(has_content)
             if voided_count and not rows:
                 self.result_summary_lbl.setText(f'本批已作废 {voided_count} 份图纸，文件和记录留档，可在审核页“已作废”筛选中查看。')
                 self.view_completed_btn.setEnabled(False)
@@ -1464,11 +1471,28 @@ class ImportPage(QWidget):
     # 生命周期与刷新
     # ------------------------------------------------------------------
 
+    def clear_current_results(self) -> None:
+        """清空当前页签展示的本批处理结果（不删库、不删文件，仅重置视图状态）。"""
+        self._current_run_id = ""
+        self._last_batch_source_paths = []
+        self._batch_level_failures = []
+        self._batch_failures = []
+        self._last_agent_report = None
+        self._last_ui_report_path = None
+        try:
+            self.ctx.db.set_state(self.STATE_KEY_LAST_RUN_ID, "")
+        except Exception:
+            pass
+        if not self._is_splitting:
+            self.process_status_lbl.setText(
+                "待处理队列为空：添加图纸文件后点击「开始拆分识别与审校」。"
+                if not self._queued_paths
+                else f"队列已就绪（{len(self._queued_paths)} 个文件）：点击「开始拆分识别与审校」。"
+            )
+        self._refresh_results_tree()
+
     def refresh(self) -> None:
-        if not self._current_run_id:
-            saved_run = self.ctx.db.get_state(self.STATE_KEY_LAST_RUN_ID) or ""
-            if saved_run and self.ctx.db.list_drawings_by_run(saved_run):
-                self._current_run_id = saved_run
+        # 不在冷启动或常规刷新时自动回显历史会话遗留批次，避免“未导入新文件却常驻上次结果”。
         self._refresh_queue_table()
         self._refresh_results_tree()
         self._load_saved_ledger_info()

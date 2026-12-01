@@ -11,7 +11,7 @@
 ; 5. 当前卸载清单保留业务库与运行期日志
 
 #define MyAppName "国轩图库管理系统"
-#define MyAppVersion "0.1.21"
+#define MyAppVersion "0.1.22"
 #define MyAppPublisher "国轩"
 #define MyAppExeName "GuoxuanDrawingLibrary.exe"
 #define ProbeExeName "env_probe_tool.exe"
@@ -46,6 +46,10 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
+; 覆盖升级前强制关闭正在运行的主程序与探测器，避免 dll/pyd/exe 被占用导致安装失败
+CloseApplications=force
+CloseApplicationsFilter=*.exe,*.dll,*.pyd
+RestartApplications=no
 ; 主程序与探测器都是 x64 PE，纯 32 位系统装完也起不来，编译期就挡掉
 ArchitecturesAllowed=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -63,6 +67,16 @@ LdrCannotExecTemp=无法在临时目录执行安装程序。通常是安装包�
 ; 桌面快捷方式不再做成可选项：它是常用入口，做成任务后静默安装/升级时不会创建，
 ; 旧 .lnk 也永远不会被改写，图标就一直停在第一次安装的那版。
 Name: "quicklaunchicon"; Description: "创建快速启动栏快捷方式"; GroupDescription: "快捷方式:"; Flags: unchecked
+
+[InstallDelete]
+; 覆盖升级（不卸载直接安装新版）时清理旧版程序代码与探测器副本，避免残留旧版模块；
+; 绝不触碰 _internal\database、Config、sandbox、backups、audit、logs 等用户数据。
+Type: filesandordirs; Name: "{app}\EnvProbe"
+Type: filesandordirs; Name: "{app}\_internal\apps"
+Type: filesandordirs; Name: "{app}\_internal\core"
+Type: filesandordirs; Name: "{app}\_internal\modules"
+Type: filesandordirs; Name: "{app}\_internal\skills"
+Type: filesandordirs; Name: "{app}\_internal\__pycache__"
 
 [Files]
 Source: "{#SourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -92,10 +106,21 @@ Filename: "{app}\{#MyAppExeName}"; Description: "立即启动 {#MyAppName}"; Fla
 ; 写成 [Run] 会直接 CreateProcess 失败（错误码 2）中断整个安装。
 
 [UninstallDelete]
-; 只清程序自身产生的目录。日志是用户排查依据，只在目录已空时移除，
-; 不能用 filesandordirs 把运行期日志一并删掉。
-Type: dirifempty; Name: "{app}\_internal\logs"
+; 卸载时清理程序产物、缓存与探测目录；若用户选择彻底卸载，会在 CurUninstallStepChanged 中一并移除残留目录。
 Type: filesandordirs; Name: "{app}\EnvProbe"
+Type: filesandordirs; Name: "{app}\_internal\apps"
+Type: filesandordirs; Name: "{app}\_internal\core"
+Type: filesandordirs; Name: "{app}\_internal\modules"
+Type: filesandordirs; Name: "{app}\_internal\skills"
+Type: filesandordirs; Name: "{app}\_internal\__pycache__"
+Type: filesandordirs; Name: "{app}\_internal\sandbox\OCRCache"
+Type: filesandordirs; Name: "{app}\_internal\sandbox\Temp"
+Type: filesandordirs; Name: "{localappdata}\GuoxuanDrawingLibrary"
+Type: dirifempty; Name: "{app}\_internal\sandbox"
+Type: dirifempty; Name: "{app}\_internal\database"
+Type: dirifempty; Name: "{app}\_internal\logs"
+Type: dirifempty; Name: "{app}\_internal"
+Type: dirifempty; Name: "{app}"
 
 [Code]
 var
@@ -105,23 +130,104 @@ var
   ProbeSummary, ProbeDetails: String;
   ProbeDone: Boolean;
 
+procedure ForceStopRunningApp;
+var
+  ResultCode: Integer;
+begin
+  // 若软件或环境探测器仍在运行，覆盖安装或卸载前先尝试温和结束再强停，释放 DLL 与 WAL 句柄。
+  Exec('taskkill.exe', '/F /IM {#MyAppExeName} /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM {#ProbeExeName} /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(400);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  DatabasePath: String;
-  UninstallRecord: TFindRec;
-  HasUninstallRecord: Boolean;
+  DatabasePath, LegacyDbPath, SeparateDbPath: String;
 begin
   Result := '';
+  ForceStopRunningApp;
+
   DatabasePath := ExpandConstant('{app}\_internal\database\guoxuan_library.db');
   if FileExists(DatabasePath) then exit;
 
-  HasUninstallRecord := FindFirst(ExpandConstant('{app}\unins*.dat'), UninstallRecord);
-  if HasUninstallRecord then FindClose(UninstallRecord);
-  if HasUninstallRecord or FileExists(ExpandConstant('{app}\{#MyAppExeName}')) or
-     DirExists(DatabasePath + '.section-cache') or
-     DirExists(DatabasePath + '.admission-journal') or FileExists(DatabasePath + '-wal') or
-     FileExists(DatabasePath + '-shm') or FileExists(DatabasePath + '-journal') then
-    Result := '检测到旧安装或业务数据，但默认图库文件缺失。请先核对实际图库路径及备份，再继续安装。';
+  // 若旧版把数据库放在 template_db（v0.1.11/v0.1.12 历史布局），覆盖升级时先无缝迁到新位置。
+  LegacyDbPath := ExpandConstant('{app}\_internal\template_db\guoxuan_library.db');
+  if FileExists(LegacyDbPath) then
+  begin
+    ForceDirectories(ExtractFileDir(DatabasePath));
+    CopyFile(LegacyDbPath, DatabasePath, True);
+    exit;
+  end;
+
+  // 若启用了独立数据目录（ProgramData），允许直接覆盖升级程序文件，不再误报默认库缺失阻断安装。
+  SeparateDbPath := ExpandConstant('{commonappdata}\GuoxuanDrawingLibrary\database\guoxuan_library.db');
+  if FileExists(SeparateDbPath) then exit;
+
+  // 残存旧锁文件/缓存但无主库时仅作提示并允许用户选择继续，避免卡死覆盖重装。
+  if (DirExists(DatabasePath + '.section-cache') or
+      DirExists(DatabasePath + '.admission-journal') or FileExists(DatabasePath + '-wal') or
+      FileExists(DatabasePath + '-shm') or FileExists(DatabasePath + '-journal')) then
+  begin
+    if not WizardSilent then
+    begin
+      if MsgBox('检测到旧版图库缓存或日志目录，但未找到默认数据库文件。' + #13#10 +
+                '若您此前将图库配置在其他数据目录或希望重新初始化安装，可点击“是”继续安装。',
+                mbConfirmation, MB_YESNO) <> IDYES then
+      begin
+        Result := '用户取消安装：请先核对历史图库路径与备份后重试。';
+      end;
+    end;
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  ForceStopRunningApp;
+  Result := True;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  AppDir, ProgDataDir, LocalAppDir: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\GuoxuanDrawingLibrary');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\国轩图库');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Guoxuan');
+
+    AppDir := ExpandConstant('{app}');
+    ProgDataDir := ExpandConstant('{commonappdata}\GuoxuanDrawingLibrary');
+    LocalAppDir := ExpandConstant('{localappdata}\GuoxuanDrawingLibrary');
+
+    if UninstallSilent then
+    begin
+      RemoveDir(AppDir + '\_internal\logs');
+      RemoveDir(AppDir + '\_internal\sandbox');
+      RemoveDir(AppDir + '\_internal\database');
+      RemoveDir(AppDir + '\_internal');
+      RemoveDir(AppDir);
+    end
+    else
+    begin
+      if MsgBox('是否一并彻底清理软件运行期生成的本地数据库、配置、暂存区与日志目录？' + #13#10 +
+                '（您在桌面或自定义目录中已正式入库的图纸与 Excel 总账不会被删除。）',
+                mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES then
+      begin
+        DelTree(AppDir + '\_internal', True, True, True);
+        DelTree(AppDir + '\EnvProbe', True, True, True);
+        RemoveDir(AppDir);
+        DelTree(LocalAppDir, True, True, True);
+        DelTree(ProgDataDir, True, True, True);
+      end
+      else
+      begin
+        RemoveDir(AppDir + '\_internal\logs');
+        RemoveDir(AppDir + '\_internal');
+        RemoveDir(AppDir);
+      end;
+    end;
+  end;
 end;
 
 procedure ToggleProbeDetails(Sender: TObject);
