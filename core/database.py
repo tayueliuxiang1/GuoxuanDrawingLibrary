@@ -1549,6 +1549,8 @@ class DatabaseManager:
         expected_version: Optional[int] = None, pending_review_dir=None,
         official_library_dir=None, safety_guard=None, expected_group_versions=None,
         allow_cross_volume: bool = False,
+        allow_missing_ledger_row: bool = False,
+        require_missing: bool = False,
     ) -> str:
         """整组作废；待审件留在原位，已入库件通过可恢复日志撤回。"""
         from core.admission import AdmissionService
@@ -1557,6 +1559,7 @@ class DatabaseManager:
             comment=comment, reviewer=reviewer, expected_version=expected_version,
             expected_group_versions=expected_group_versions,
             allow_cross_volume=allow_cross_volume,
+            allow_missing_ledger_row=allow_missing_ledger_row, require_missing=require_missing,
         )
         return "void"
 
@@ -1568,148 +1571,171 @@ class DatabaseManager:
         comment: str = "",
         reviewer: str = "local_user",
         expected_version: Optional[int] = None,
+        expected_group_versions=None,
     ) -> str:
-        """将「疑似作废」或「已作废」图纸恢复为「有效」(valid)，进入待审核状态以便核对后正式入库。"""
-        now = utc_now_iso()
+        """Restore a confirmed void group together; suspected void is an individual decision."""
+        from core.admission import AdmissionService
+
         with self.connect() as conn:
-            old = conn.execute(
-                """
-                SELECT library_id, unit_id, file_format, drawing_no, review_status, version,
-                       metadata_json, void_status, void_evidence_json,
-                       is_countersigned, countersign_source
-                FROM drawings WHERE id = ?
-                """,
-                (drawing_id,),
-            ).fetchone()
-            if not old:
-                raise ValueError(f"图纸记录不存在: id={drawing_id}")
-            cur_status = str(old["review_status"] or "")
-            if cur_status=='superseded':
-                raise PermissionError('归档版本不能直接审核或驳回，请通过当前正式图纸恢复版本')
-            if cur_status in LOCKED_REVIEW_STATUSES:
-                raise PermissionError(
-                    f"图纸 id={drawing_id} 当前处于锁定状态 ({cur_status})，独立审校完成前禁止操作"
-                )
-            cur_ver = int(old["version"])
-            if expected_version is not None and cur_ver != int(expected_version):
-                raise ValueError(
-                    f"记录版本已变化（乐观锁拦截）：页面版本={expected_version}，数据库当前版本={cur_ver}"
-                )
+            conn.execute('BEGIN IMMEDIATE')
+            members = AdmissionService(self).group(drawing_id, conn)
+            primary = next(row for row in members if row['id'] == drawing_id)
+            targets = [primary]
+            if primary['review_status'] == 'void' and len(members) > 1:
+                if any(row['review_status'] != 'void' or row['void_status'] != 'void' for row in members):
+                    raise ValueError('图组含未确认作废的成员，请先核对')
+                if expected_group_versions is not None and expected_group_versions != {
+                        row['id']: row['version'] for row in members}:
+                    raise ValueError('图组版本已变化，请刷新后重试')
+                targets = members
+            statuses = {row['id']: self._restore_drawing_valid(conn, row['id'],
+                        target_review_status=target_review_status, comment=comment, reviewer=reviewer,
+                        expected_version=expected_version if row['id'] == drawing_id else row['version'])
+                        for row in targets}
+        return statuses[drawing_id]
 
-            try:
-                meta = json.loads(old["metadata_json"] or "{}")
-                if not isinstance(meta, dict):
-                    meta = {}
-            except Exception:
+    def _restore_drawing_valid(
+        self, conn, drawing_id, *, target_review_status, comment, reviewer, expected_version,
+    ) -> str:
+        now = utc_now_iso()
+        old = conn.execute(
+            """
+            SELECT library_id, unit_id, file_format, drawing_no, review_status, version,
+                   metadata_json, void_status, void_evidence_json,
+                   is_countersigned, countersign_source
+            FROM drawings WHERE id = ?
+            """,
+            (drawing_id,),
+        ).fetchone()
+        if not old:
+            raise ValueError(f"图纸记录不存在: id={drawing_id}")
+        cur_status = str(old["review_status"] or "")
+        if cur_status=='superseded':
+            raise PermissionError('归档版本不能直接审核或驳回，请通过当前正式图纸恢复版本')
+        if cur_status in LOCKED_REVIEW_STATUSES:
+            raise PermissionError(
+                f"图纸 id={drawing_id} 当前处于锁定状态 ({cur_status})，独立审校完成前禁止操作"
+            )
+        cur_ver = int(old["version"])
+        if expected_version is not None and cur_ver != int(expected_version):
+            raise ValueError(
+                f"记录版本已变化（乐观锁拦截）：页面版本={expected_version}，数据库当前版本={cur_ver}"
+            )
+
+        try:
+            meta = json.loads(old["metadata_json"] or "{}")
+            if not isinstance(meta, dict):
                 meta = {}
-            try:
-                void_ev = json.loads(old["void_evidence_json"] or "{}")
-                if not isinstance(void_ev, dict):
-                    void_ev = {}
-            except Exception:
+        except Exception:
+            meta = {}
+        try:
+            void_ev = json.loads(old["void_evidence_json"] or "{}")
+            if not isinstance(void_ev, dict):
                 void_ev = {}
+        except Exception:
+            void_ev = {}
 
-            dno = str(old["drawing_no"] or "").strip()
-            prev_st = str(void_ev.get("previous_review_status") or "").strip()
-            if target_review_status:
-                next_review_status = str(target_review_status).strip()
-            elif prev_st in ("confirmed", "auto_confirmed") and dno:
-                next_review_status = prev_st
-            elif prev_st == "pending_review":
-                next_review_status = "pending_review"
-            elif cur_status == "void":
-                next_review_status = "pending_review"
-            else:
-                next_review_status = cur_status or "pending_review"
+        dno = str(old["drawing_no"] or "").strip()
+        prev_st = str(void_ev.get("previous_review_status") or "").strip()
+        if target_review_status:
+            next_review_status = str(target_review_status).strip()
+        elif prev_st in ("confirmed", "auto_confirmed") and dno:
+            next_review_status = prev_st
+        elif prev_st == "pending_review":
+            next_review_status = "pending_review"
+        elif cur_status == "void":
+            next_review_status = "pending_review"
+        else:
+            next_review_status = cur_status or "pending_review"
 
-            prev_reasons = list(void_ev.get("reasons") or [])
-            prev_matches = list(void_ev.get("matches") or [])
-            restored_ev: Dict[str, Any] = {
-                "detected": False,
-                "void_status": "valid",
-                "reasons": [],
-                "matches": [],
-                "false_positive_restored": True,
-                "restored_from_status": str(old["void_status"] or "suspected_void"),
-                "restored_from_reasons": prev_reasons,
-                "restored_from_matches": prev_matches,
-                "restored_at": now,
-                "restored_by": reviewer,
-            }
-            if comment:
-                restored_ev["restore_comment"] = comment
+        prev_reasons = list(void_ev.get("reasons") or [])
+        prev_matches = list(void_ev.get("matches") or [])
+        restored_ev: Dict[str, Any] = {
+            "detected": False,
+            "void_status": "valid",
+            "reasons": [],
+            "matches": [],
+            "false_positive_restored": True,
+            "restored_from_status": str(old["void_status"] or "suspected_void"),
+            "restored_from_reasons": prev_reasons,
+            "restored_from_matches": prev_matches,
+            "restored_at": now,
+            "restored_by": reviewer,
+        }
+        if comment:
+            restored_ev["restore_comment"] = comment
 
-            meta["is_void"] = False
-            meta["void_status"] = "valid"
-            meta["void_evidence"] = restored_ev
-            meta["admission_status"] = ADMISSION_STATUS_PENDING
-            meta["anomaly_flags"] = [
-                f for f in (meta.get("anomaly_flags") or []) if f != "void_drawing"
-            ]
+        meta["is_void"] = False
+        meta["void_status"] = "valid"
+        meta["void_evidence"] = restored_ev
+        meta["admission_status"] = ADMISSION_STATUS_PENDING
+        meta["anomaly_flags"] = [
+            f for f in (meta.get("anomaly_flags") or []) if f != "void_drawing"
+        ]
 
-            cs_val = int(old["is_countersigned"] or 0)
-            cs_src = str(old["countersign_source"] or "")
-            if (
-                str(old["file_format"] or "").strip().lower() == "pdf"
-                and cs_src == "suppressed_by_void_stamp"
-            ):
-                cs_val = 1
-                cs_src = "auto_red_stamp_restored"
-                meta["is_countersigned"] = True
-                meta["countersign_source"] = cs_src
+        cs_val = int(old["is_countersigned"] or 0)
+        cs_src = str(old["countersign_source"] or "")
+        if (
+            str(old["file_format"] or "").strip().lower() == "pdf"
+            and cs_src == "suppressed_by_void_stamp"
+        ):
+            cs_val = 1
+            cs_src = "auto_red_stamp_restored"
+            meta["is_countersigned"] = True
+            meta["countersign_source"] = cs_src
 
-            next_ver = cur_ver + 1
-            res = conn.execute(
-                """
-                UPDATE drawings
-                SET review_status = ?,
-                    void_status = 'valid',
-                    admission_status = ?,
-                    official_file_path = '',
-                    void_evidence_json = ?,
-                    metadata_json = ?,
-                    is_countersigned = ?,
-                    countersign_source = ?,
-                    version = ?,
-                    updated_at = ?
-                WHERE id = ? AND version = ?
-                """,
-                (
-                    next_review_status,
-                    ADMISSION_STATUS_PENDING,
-                    json.dumps(restored_ev, ensure_ascii=False),
-                    json.dumps(meta, ensure_ascii=False),
-                    cs_val,
-                    cs_src,
-                    next_ver,
-                    now,
-                    drawing_id,
-                    cur_ver,
-                ),
+        next_ver = cur_ver + 1
+        res = conn.execute(
+            """
+            UPDATE drawings
+            SET review_status = ?,
+                void_status = 'valid',
+                admission_status = ?,
+                official_file_path = '',
+                void_evidence_json = ?,
+                metadata_json = ?,
+                is_countersigned = ?,
+                countersign_source = ?,
+                version = ?,
+                updated_at = ?
+            WHERE id = ? AND version = ?
+            """,
+            (
+                next_review_status,
+                ADMISSION_STATUS_PENDING,
+                json.dumps(restored_ev, ensure_ascii=False),
+                json.dumps(meta, ensure_ascii=False),
+                cs_val,
+                cs_src,
+                next_ver,
+                now,
+                drawing_id,
+                cur_ver,
+            ),
+        )
+        if res.rowcount != 1:
+            raise ValueError(f"并发版本冲突：图纸 id={drawing_id} 已被其他进程更新")
+
+        conn.execute(
+            """
+            INSERT INTO review_history(
+                drawing_id, action, old_drawing_no, new_drawing_no,
+                old_status, new_status, comment, reviewer, created_at
             )
-            if res.rowcount != 1:
-                raise ValueError(f"并发版本冲突：图纸 id={drawing_id} 已被其他进程更新")
-
-            conn.execute(
-                """
-                INSERT INTO review_history(
-                    drawing_id, action, old_drawing_no, new_drawing_no,
-                    old_status, new_status, comment, reviewer, created_at
-                )
-                VALUES (?, 'restore_valid', ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    drawing_id,
-                    old["drawing_no"],
-                    old["drawing_no"],
-                    cur_status,
-                    next_review_status,
-                    comment or f"人工恢复为有效（原依据: {'; '.join(prev_reasons) or '无'}）",
-                    reviewer,
-                    now,
-                ),
-            )
-            return next_review_status
+            VALUES (?, 'restore_valid', ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                drawing_id,
+                old["drawing_no"],
+                old["drawing_no"],
+                cur_status,
+                next_review_status,
+                comment or f"人工恢复为有效（原依据: {'; '.join(prev_reasons) or '无'}）",
+                reviewer,
+                now,
+            ),
+        )
+        return next_review_status
 
     def update_drawing_review(
         self,

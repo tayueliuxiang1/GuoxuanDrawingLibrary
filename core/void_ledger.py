@@ -6,33 +6,105 @@ import shutil
 
 from core.admission import metadata
 from core.hashing import sha256_file
+from modules.drawing_identity import normalize_drawing_no
 from modules import ledger_admission as ledger
 
 
-def prepare(db,plan,rows,resources,guard):
+class MissingLedgerRow(ValueError):
+    """The original, readable workbook no longer has this drawing number."""
+
+
+def binding(db, rows):
+    bindings = [metadata(r).get('ledger_admission') or {} for r in rows]
+    keys = {(b.get('workbook'), b.get('sheet'), b.get('row')) for b in bindings}
+    if len(keys) != 1:
+        raise ValueError('正式图组未唯一关联源总账行，作废前需核对')
+    workbook, sheet, row = next(iter(keys))
+    if (not workbook or not Path(workbook).is_absolute() or not sheet
+            or type(row) is not int or row < 1):
+        raise ValueError('正式图组未唯一关联源总账行，作废前需核对')
+    target = Path(workbook).resolve()
+    imported = next((item for item in db.list_ledger_imports()
+                     if item['library_id'] == rows[0]['library_id']
+                     and _same_workbook(item['workbook_path'], target)), None)
+    if not imported or target.suffix.lower() != '.xls':
+        raise ValueError('作废需要可回写的原 XLS 总账')
+    return target, sheet, row, imported
+
+
+def locate_bound_row(sheets, sheet, row, number, *, header_match=None):
+    name, header, cells = header_match or ledger.match_ledger_headers(sheets)
+    key = normalize_drawing_no(ledger._normal(number))
+    if not key or name != sheet or row <= header + 1:
+        raise ValueError('总账表头、工作表或图号与原绑定不一致，请先核对')
+    matches = [r + 1 for _, sheet_cells, _ in sheets
+               for (r, c), cell in sheet_cells.items()
+               if c == 2 and (sheet_cells is not cells or r > header)
+               and normalize_drawing_no(ledger._normal(cell[1])) == key]
+    if matches and matches != [row]:
+        raise ValueError('总账行已移动或模具编号不唯一，请先核对')
+    if matches and normalize_drawing_no(ledger._normal(cells.get((row - 1, 2), (0, ''))[1])) != key:
+        raise ValueError('同图号位于其他工作表，请先核对')
+    return bool(matches)
+
+
+def _check_missing_index(conn, rows, part):
+    """Check the original index without assuming how the user edited Excel."""
+    ids = {r['id'] for r in rows}
+    for other in conn.execute("SELECT * FROM drawings WHERE admission_status='approved'"):
+        if other['id'] in ids:
+            continue
+        bound = metadata(dict(other)).get('ledger_admission') or {}
+        if (bound.get('workbook') and _same_workbook(bound['workbook'], part['target'])
+                and ((bound.get('sheet'), bound.get('row')) == (part['sheet'], part['row'])
+                     or normalize_drawing_no(other['drawing_no']) == part['number'])):
+            raise ValueError('还有正式图纸依赖此总账绑定，请先人工核对')
+    records = conn.execute(
+        'SELECT r.id,r.normalized_drawing_no,i.workbook_path FROM ledger_records r '
+        'JOIN ledger_imports i ON i.id=r.import_id WHERE r.sheet_name=? AND r.row_index=?',
+        (part['sheet'], part['row'])).fetchall()
+    matching = [record for record in records if _same_workbook(record['workbook_path'], part['target'])]
+    owned = {os.path.normcase(str(Path(r['official_file_path']).resolve())) for r in rows}
+    for record in matching:
+        if record['normalized_drawing_no'] != part['number']:
+            raise ValueError('总账索引原位置已指向另一图号，请先核对')
+        for link in conn.execute('SELECT file_path FROM ledger_file_links WHERE record_id=?', (record['id'],)):
+            if os.path.normcase(str(Path(link['file_path']).resolve())) not in owned:
+                raise ValueError('总账索引还有其他文件关联，请先核对')
+    return [record['id'] for record in matching]
+
+
+def prepare(db,plan,rows,resources,guard,options):
     approved=[row for row in rows if row['admission_status']=='approved']
     if not approved:return
     if len(approved)!=len(rows):raise ValueError('正式与待审成员混合，不能部分作废')
-    bindings=[metadata(r).get('ledger_admission') or {} for r in rows]
-    keys={(b.get('workbook'),b.get('sheet'),b.get('row')) for b in bindings}
-    if len(keys)!=1 or any(not all(key) for key in keys):
-        raise ValueError('正式图组未唯一关联源总账行，作废前需核对')
-    workbook,sheet,row=next(iter(keys));target=Path(workbook).resolve()
-    imported=next((item for item in db.list_ledger_imports() if item['library_id']==rows[0]['library_id']
-                   and Path(item['workbook_path']).resolve()==target),None)
-    if not imported or target.suffix.lower()!='.xls':raise ValueError('作废需要可回写的原 XLS 总账')
+    target,sheet,row,imported=binding(db,rows)
+    number = normalize_drawing_no(rows[0]['drawing_no'])
+    if not number or any(normalize_drawing_no(r['drawing_no']) != number for r in rows):
+        raise ValueError('正式图组成员图号不一致，请先核对')
     if guard:guard.assert_writable(target,operation='void_ledger')
     resources.enter_context(ledger.ledger_mutex(target))
     resources.enter_context(ledger.workbook_lock(target))
     before=sha256_file(target)
+    sheets=ledger.snapshot(target)[0]
+    found = locate_bound_row(sheets,sheet,row,rows[0]['drawing_no'])
+    if found and options.get('allow_missing_ledger_row'):
+        raise ValueError('总账行在确认后重新出现，请重新核对')
+    if not found:
+        if not options.get('allow_missing_ledger_row'):
+            raise MissingLedgerRow('原 XLS 总账中已无该图号，请确认后再清理残留记录')
+        part = {'target':str(target),'sheet':sheet,'row':row,'number':number,'before':before}
+        with db.connect() as conn:
+            _check_missing_index(conn,rows,part)
+        plan['missing_ledger_row'] = part
+        return
     probe=[None]*15;probe[2]=rows[0]['drawing_no']
-    _,edits,values,_=ledger.replacement_values(ledger.snapshot(target)[0],probe)
+    _,edits,values,_=ledger.replacement_values(sheets,probe)
     if (edits['edit_sheet'],edits['edit_row'])!=(sheet,row):raise ValueError('总账行已移动或编号不一致，请重新关联')
     with db.connect() as conn:
         records=conn.execute('SELECT id,normalized_drawing_no,section_image_path FROM ledger_records WHERE import_id=? AND sheet_name=? AND row_index=?',
             (imported['id'],sheet,row)).fetchall()
         if len(records)!=1:raise ValueError('作废总账行索引不唯一，请先核对')
-        from modules.drawing_identity import normalize_drawing_no
         if records[0]['normalized_drawing_no']!=normalize_drawing_no(rows[0]['drawing_no']):
             raise ValueError('源总账与索引的模具编号不一致，请重新索引后核对')
         for drawing in rows:
@@ -113,6 +185,20 @@ def _rebase_drawings(conn,part,plan,now):
 
 
 def commit(db,conn,plan,rows,now):
+    missing = plan.get('missing_ledger_row')
+    if missing:
+        if sha256_file(Path(missing['target'])) != missing['before']:
+            raise ValueError('总账在确认后发生变化，请重新核对')
+        for record_id in _check_missing_index(conn, rows, missing):
+            record = conn.execute('SELECT import_id FROM ledger_records WHERE id=?', (record_id,)).fetchone()
+            conn.execute('DELETE FROM ledger_records WHERE id=?', (record_id,))
+            db._recompute_ledger_import_counts(conn, record['import_id'])
+        for record in conn.execute('SELECT id,workbook_path,sheet_name,row_index,drawing_no FROM excel_records').fetchall():
+            if (record['sheet_name'] == missing['sheet'] and record['row_index'] == missing['row']
+                    and _same_workbook(record['workbook_path'], missing['target'])
+                    and normalize_drawing_no(record['drawing_no']) == missing['number']):
+                conn.execute('DELETE FROM excel_records WHERE id=?', (record['id'],))
+        return
     part=plan.get('ledger')
     if not part:return
     receipt=part['receipt'];values=part['values']

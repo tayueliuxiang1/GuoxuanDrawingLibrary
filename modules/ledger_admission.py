@@ -715,7 +715,7 @@ def cleanup_unprepared(plan, target):
 def prepare(db, plan, rows, options, resources, guard=None):
     if plan['kind']=='void':
         from core.void_ledger import prepare as prepare_void
-        return prepare_void(db,plan,rows,resources,guard)
+        return prepare_void(db,plan,rows,resources,guard,options)
     if plan["kind"] != "approve" or all(r["admission_status"] == "approved" for r in rows):
         return
     imported = db.get_latest_ledger_import()

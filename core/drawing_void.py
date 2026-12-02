@@ -1,7 +1,112 @@
-"""Explicit batch voiding; preserve drawings and history, never hard-delete files."""
+"""Plan and execute explicit, versioned drawing-group removals."""
+import json
 from pathlib import Path
 
-from core.admission import AdmissionRecoveryError, metadata
+from core.admission import AdmissionRecoveryError, AdmissionService, file_absent, metadata
+from core.admission_batch import describe_failure
+from core.user_facing_error import UserFacingError
+from core.void_ledger import binding, locate_bound_row, _check_missing_index
+from modules import ledger_admission as ledger
+from modules.drawing_identity import normalize_drawing_no
+
+
+def plan_removal(db, library_id, guard, *, selected_versions=None):
+    """Read the current library or the selected drawings without changing any assets."""
+    if library_id is None:
+        raise UserFacingError('请先选择当前图库')
+    scan = selected_versions is None
+    result = {'groups': [], 'blocked': []}
+    books = {}
+    service = AdmissionService(db, guard)
+    with db.connect() as conn:
+        ids = ([r['id'] for r in conn.execute(
+            "SELECT id FROM drawings WHERE library_id=? AND admission_status='approved' ORDER BY id",
+            (library_id,))] if scan else list(selected_versions))
+        seen = set()
+        for drawing_id in ids:
+            if drawing_id in seen:
+                continue
+            number = f'#{drawing_id}'
+            try:
+                members = service.group(drawing_id, conn)
+                versions = {r['id']: r['version'] for r in members}
+                seen.update(versions)
+                number = members[0]['drawing_no']
+                if not number or len({normalize_drawing_no(r['drawing_no']) for r in members}) != 1:
+                    raise UserFacingError('图组成员图号缺失或不一致，请先核对')
+                if any(r['library_id'] != library_id or r['admission_status'] != 'approved' for r in members):
+                    raise UserFacingError('仅能在此处理当前图库的正式图组')
+                if not scan and any(versions[did] != selected_versions[did]
+                                    for did in versions.keys() & selected_versions.keys()):
+                    raise UserFacingError('图组版本已变化，请刷新后重新选择')
+                missing_files = {}
+                for member in members:
+                    value = member['official_file_path']
+                    if not value:
+                        raise UserFacingError('正式图纸没有登记文件路径，请先核对')
+                    service._check_path(Path(value))
+                    if file_absent(value):
+                        missing_files[str(member['id'])] = Path(value).name
+                target, sheet, row, _ = binding(db, members)
+                if guard:
+                    guard.assert_writable(target, operation='void_ledger')
+                if target not in books:
+                    sheets = ledger.snapshot(target)[0]
+                    books[target] = (sheets, ledger.match_ledger_headers(sheets))
+                sheets, header_match = books[target]
+                missing_ledger = not locate_bound_row(sheets, sheet, row, number, header_match=header_match)
+                if missing_ledger:
+                    _check_missing_index(conn, members, {'target': target, 'sheet': sheet, 'row': row,
+                                                         'number': normalize_drawing_no(number)})
+                if not scan or missing_files or missing_ledger:
+                    result['groups'].append(dict(drawing_no=number, versions=versions, drawing_id=drawing_id,
+                        order=(str(target).casefold(), sheet, -row), missing_ledger=missing_ledger,
+                        missing_files=missing_files, filenames=[Path(r['official_file_path']).name for r in members]))
+            except Exception as exc:
+                result['blocked'].append(f'{number}：{describe_failure(exc)}')
+    return result
+
+
+def remove_groups(db, library_id, groups, *, cleanup, official, pending, guard,
+                  backup_root=None, require_missing=False, progress=None):
+    result = dict(voided=0, deleted=0, backups=[], skipped=[], recovery_error='')
+    service = AdmissionService(db, guard)
+    for group in sorted(groups, key=lambda item: item['order']):
+        number = group['drawing_no']
+        try:
+            if progress:
+                progress(f'正在退库 {number}…')
+            drawing_id = group['drawing_id']
+            members = service.group(drawing_id)
+            if any(r['library_id'] != library_id or r['admission_status'] != 'approved' for r in members):
+                raise UserFacingError('图组已不再属于当前图库的正式记录，请刷新')
+            voided = service.execute('void', drawing_id, official=official, pending=pending,
+                expected_group_versions=group['versions'], allow_cross_volume=True,
+                allow_missing_ledger_row=group['missing_ledger'], require_missing=require_missing,
+                expected_missing_official_ids=sorted(group['missing_files']),
+                comment='从图纸查询退库')
+            result['voided'] += len(members)
+            if backup_root is not None:
+                operation = json.loads(voided['void_evidence_json'])['operation_id']
+                after = service.group(drawing_id)
+                if any(not cleanup.is_deletable_void(r)
+                       or json.loads(r['void_evidence_json']).get('operation_id') != operation for r in after):
+                    raise UserFacingError('图组已在退库后变化，不能继续清除')
+                if {r['id'] for r in after} != set(group['versions']):
+                    raise UserFacingError('图组成员已在退库后变化，不能继续清除')
+                deleted = cleanup.clear_void_groups(library_id, {r['id']: r['version'] for r in after},
+                                                    backup_root=backup_root)
+                result['deleted'] += deleted['deleted_records']
+                result['backups'].extend(deleted['backups'])
+                result['skipped'].extend(f"{number}：已退库，清除未完成。{item['reason']}" for item in deleted['skipped'])
+                if deleted['pending_files']:
+                    result['skipped'].append(f'{number}：记录已清除，部分隔离文件待清理')
+        except AdmissionRecoveryError as exc:
+            result['recovery_error'] = f'{number}：{describe_failure(exc)}'
+            break
+        except Exception as exc:
+            result['skipped'].append(f'{number}：{describe_failure(exc)}')
+    return result
 
 
 class BatchVoidService:

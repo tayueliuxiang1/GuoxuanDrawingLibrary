@@ -10,6 +10,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import uuid
 from collections import Counter
 from contextlib import nullcontext
@@ -539,19 +540,40 @@ class RejectedCleanupService:
         return (row["admission_status"] == "void" and row["void_status"] == "void"
                 and row["review_status"] == "void" and not row["official_file_path"])
 
-    def clear_void_groups(self, library_id, expected_versions, *, progress_cb=None):
+    def clear_void_groups(self, library_id, expected_versions, *, progress_cb=None, backup_root=None):
         """Delete only fully confirmed void groups listed in the confirmation."""
         if not expected_versions:
             raise UserFacingError("没有确认要删除的记录")
         return self.clear_all(library_id, selected_ids=set(expected_versions),
                               expected_versions=expected_versions, expected_status="void", void_only=True,
-                              progress_cb=progress_cb)
+                              progress_cb=progress_cb, backup_root=backup_root)
+
+    def _backup_cleanup(self, plan, backup_root):
+        path = Path(backup_root) / 'drawing-removals' / plan['id']
+        self.admission._check_path(path)
+        path.mkdir(parents=True, exist_ok=False)
+        for item in plan['files']:
+            src = Path(item['dst'])
+            target = path / src.name
+            with src.open('rb') as reader, target.open('xb') as writer:
+                shutil.copyfileobj(reader, writer)
+                writer.flush()
+                os.fsync(writer.fileno())
+            if sha256_file(target) != item['sha256']:
+                raise UserFacingError('清理备份哈希不一致，已停止')
+        with (path / 'operation.json').open('x', encoding='utf-8') as stream:
+            json.dump(plan, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        return str(path)
 
     def clear_all(self, library_id, *, selected_ids=None, expected_versions=None, expected_status=None,
-                  progress_cb=None, void_only=False):
+                  progress_cb=None, void_only=False, backup_root=None):
         if library_id is None:
             raise UserFacingError("请先选择当前图库")
         result = {"deleted_records": 0, "deleted_files": 0, "pending_files": 0, "skipped": []}
+        if backup_root is not None:
+            result['backups'] = []
         with self.admission.exclusive(), self.db.connect() as conn:
             self._progress(progress_cb, 0, "正在检查上次清理是否完成…")
             self.admission._recover_locked(self.official, self.pending)
@@ -630,6 +652,8 @@ class RejectedCleanupService:
                             self._progress(progress_cb,
                                            start_pct + span // 4 + span * 3 * idx // (4 * len(files)),
                                            f"已隔离第 {handled} 组 {idx}/{len(files)} 份文件")
+                        if backup_root is not None:
+                            plan['retained_backup'] = self._backup_cleanup(plan, backup_root)
                         self._progress(progress_cb, end_pct, f"正在提交第 {handled} 组的记录")
                         self._commit(plan, connection=conn, batch=batch)
                     except Exception:
@@ -641,6 +665,8 @@ class RejectedCleanupService:
                             self._restore(plan)
                             raise
                     result["deleted_records"] += len(rows)
+                    if plan.get('retained_backup'):
+                        result['backups'].append(plan['retained_backup'])
                     self._drop_protected_rows(batch["protection"], rows)
                     self._progress(progress_cb, end_pct, f"正在校验并删除第 {handled} 组的隔离文件")
                     pending_count = self._purge(plan)

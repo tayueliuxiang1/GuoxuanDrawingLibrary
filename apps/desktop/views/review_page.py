@@ -1539,7 +1539,9 @@ class ReviewPage(QWidget):
         if not enabled:
             self.confirm_btn.setToolTip("未选择图纸或当前图纸独立校验尚未通过")
             self.confirm_btn.setEnabled(False)
-            self.void_btn.setEnabled(False)
+            self.void_btn.setEnabled(
+                information_editable and self._current_review_status == "review_blocked"
+                and normalize_void_status(void_status) != VOID_STATUS_CONFIRMED)
             self.restore_valid_btn.setEnabled(False)
             self.restore_valid_action.setEnabled(False)
             self.reject_btn.setEnabled(False)
@@ -2874,7 +2876,8 @@ class ReviewPage(QWidget):
             return False
         if self._current_drawing_id is None:
             return False
-        if self._current_review_status in LOCKED_REVIEW_STATUSES:
+        if (self._current_review_status in LOCKED_REVIEW_STATUSES
+                and self._current_review_status != "review_blocked"):
             self._show_guidance("当前图纸处于审校锁定状态，禁止操作。", "error")
             self.status_banner.setText("⚠ 当前选中图纸处于审校锁定状态，禁止操作。")
             return False
@@ -2898,7 +2901,7 @@ class ReviewPage(QWidget):
         # 此处原先调用 QApplication.processEvents() 仅为刷新状态条文案；
         # 它会让主线程在处理中重入事件循环（可能在 DB 事务未结束前重新触发按钮/切行），已移除。
         # 关键按钮在上方已 setEnabled(False)，等待光标由 Qt 在下一个自然刷新周期绘制。
-        try:
+        def submit(*, allow_missing_ledger_row=False):
             self.ctx.db.confirm_drawing_void(
                 cur_id,
                 comment=self.comment_edit.text().strip(),
@@ -2908,7 +2911,25 @@ class ReviewPage(QWidget):
                 safety_guard=self.ctx.safety_guard,
                 expected_group_versions=self._current_group_versions,
                 allow_cross_volume=True,
+                allow_missing_ledger_row=allow_missing_ledger_row,
             )
+
+        from core.void_ledger import MissingLedgerRow
+        try:
+            try:
+                submit()
+            except MissingLedgerRow:
+                QApplication.restoreOverrideCursor()
+                try:
+                    accepted = confirm_action(self, "总账已无该图号",
+                        "原 XLS 总账已无该图号。继续将退库并清理残留索引，Excel 不写入。",
+                        execute_text="继续退库")
+                finally:
+                    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+                if not accepted:
+                    self.status_banner.setText("")
+                    return False
+                submit(allow_missing_ledger_row=True)
         except Exception as exc:
             from core.admission_batch import describe_failure
             reason = describe_failure(exc)
@@ -2927,10 +2948,9 @@ class ReviewPage(QWidget):
             return False
         finally:
             QApplication.restoreOverrideCursor()
-            if hasattr(self, 'void_btn'):
-                self.void_btn.setEnabled(True)
-            if hasattr(self, 'confirm_btn'):
-                self.confirm_btn.setEnabled(True)
+            self._set_review_actions_enabled(self._current_review_status not in LOCKED_REVIEW_STATUSES,
+                                             void_status=self._current_void_status,
+                                             selected_void_choice=self.void_status_combo.currentData())
 
         from apps.desktop.views.workflow_actions import action_report
         self._last_ui_report_path=action_report(self.ctx,'void',{'drawing_ids':[r['id'] for r in members],'reason':self.comment_edit.text().strip()})
@@ -2979,6 +2999,7 @@ class ReviewPage(QWidget):
                 cur_id,
                 comment=self.comment_edit.text().strip(),
                 expected_version=self._current_drawing_version,
+                expected_group_versions=self._current_group_versions,
             )
         except Exception as exc:
             self._show_guidance(f"恢复有效失败：{friendly_exception(exc)}", "error")

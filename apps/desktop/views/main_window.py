@@ -516,7 +516,9 @@ class MainWindow(QMainWindow):
         readers = (self.query_page._query_reads, self.query_page._preview_reads,
                    self.query_page._thumb_reads, self.review_page._selection_reads,
                    self.review_page._prefetch_reads, self.review_page._section_ocr, self.review_page.business_panel._reader)
-        if any(worker is not None and worker.isRunning() for worker in workers) or any(reader.busy for reader in readers):
+        if (self.query_page._removal_worker is not None
+                or any(worker is not None and worker.isRunning() for worker in workers)
+                or any(reader.busy for reader in readers)):
             self.statusBar().showMessage('后台操作仍在执行，请完成后再关闭窗口。',10000)
             event.ignore()
             return

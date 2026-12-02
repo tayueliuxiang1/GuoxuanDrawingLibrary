@@ -10,6 +10,7 @@ import getpass
 import os
 import platform
 import shutil
+import stat
 import threading
 import uuid
 from contextlib import contextmanager, ExitStack
@@ -30,6 +31,35 @@ _FINAL = {"committed", "rolled_back"}
 
 class AdmissionRecoveryError(RuntimeError):
     """恢复未完成：保留文件及日志，阻止新的入库，等待排除故障后重试。"""
+
+
+def file_absent(value):
+    """Only a missing leaf in a reachable directory counts as missing."""
+    path = Path(value)
+    if not path.is_absolute():
+        raise UserFacingError('文件路径未登记为绝对路径，请先核对')
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        if not stat.S_ISDIR(path.parent.stat().st_mode):
+            raise UserFacingError('文件所在目录不可用，请先核对')
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return True
+        raise UserFacingError('文件路径存在无效的链接，请先核对')
+    if not stat.S_ISREG(info.st_mode):
+        raise UserFacingError('登记路径不是普通文件，请先核对')
+    return False
+
+
+def missing_drawing_file(row):
+    paths = (row.get('official_file_path'),) if row['admission_status'] == 'approved' else (
+        row.get('staging_file_path') or row.get('derived_file_path'),)
+    for value in (*paths, row.get('source_file_path')):
+        if value and file_absent(value):
+            return True
+    return False
 
 
 def metadata(row: dict) -> dict:
@@ -436,6 +466,9 @@ class AdmissionService:
                         raise ValueError('版本文件在提交前发生变化，禁止提交')
                 from core.drawing_replacement import commit_archives
                 commit_archives(self,conn,plan,options,now)
+            missing_files = plan.get('missing_official_files', {})
+            if any(not file_absent(path) for path in missing_files.values()):
+                raise ValueError('缺失文件在提交前重新出现，请重新核对')
             files = {item["drawing_id"]: item for item in plan["files"]}
             for row in fresh:
                 meta = metadata(row)
@@ -509,12 +542,15 @@ class AdmissionService:
                 else:
                     ev = json.loads(row["void_evidence_json"] or "{}")
                     ev.update(detected=True, void_status="void", source="manual_confirmed",
-                              confirmed_by=options["reviewer"], confirmed_at=now)
+                              confirmed_by=options["reviewer"], confirmed_at=now, operation_id=plan['id'])
                     ev.setdefault("reasons", ["人工确认作废"])
                     ev.setdefault("previous_review_status", row["review_status"])
                     if options["comment"]:
                         ev["confirm_comment"] = options["comment"]
                     meta.update(is_void=True, void_status="void", void_evidence=ev, admission_status="void")
+                    if plan.get('missing_ledger_row'):
+                        meta['ledger_void'] = {'operation_id':plan['id'], 'externally_removed':True,
+                                               'previous_admission':meta.pop('ledger_admission', None)}
                     if plan.get('ledger'):
                         meta['ledger_void']={'operation_id':plan['id'],'workbook':plan['ledger']['target'],
                             **plan['ledger']['receipt'],'previous_usage_status':plan['ledger'].get('previous_usage_status'),
@@ -528,6 +564,14 @@ class AdmissionService:
                     if item:
                         updates.update(staging_file_path=item["dst"], derived_file_path=item["dst"])
                         meta["staging_file_path"] = item["dst"]
+                    elif str(row['id']) in missing_files:
+                        missing = Path(missing_files[str(row['id'])])
+                        ev['missing_official_file'] = str(missing)
+                        for field in ('staging_file_path', 'derived_file_path'):
+                            if row[field] and Path(row[field]).resolve() == missing:
+                                updates[field] = ''
+                                meta.pop(field, None)
+                        updates['void_evidence_json'] = json.dumps(ev, ensure_ascii=False)
                     action = "confirm_void"
                 new_material = meta.get("manual_confirmed_material", old_material)
                 changes = {}
@@ -619,10 +663,21 @@ class AdmissionService:
                         ).fetchone():
                             raise ValueError("同一拆分单元已存在正式入库记录，禁止重复写入")
             files, names, source_official_roots = [], set(), set()
+            missing_files = {}
+            missing_evidence = False
+            other_official_paths = set()
+            if kind == 'void' and any(r['admission_status'] == 'approved' for r in rows):
+                with self.db.connect() as conn:
+                    other_official_paths = {Path(r['official_file_path']).resolve() for r in conn.execute(
+                        "SELECT id,official_file_path FROM drawings WHERE COALESCE(official_file_path,'')!=''")
+                        if r['id'] not in versions}
             for row in rows:
                 meta = metadata(row)
                 if row["review_status"] in _LOCKED:
-                    raise PermissionError("图组中存在审校锁定成员，禁止操作")
+                    if (kind != 'void' or row['review_status'] != 'review_blocked'
+                            or not missing_drawing_file(row)):
+                        raise PermissionError("图组中存在审校锁定成员，禁止操作")
+                    missing_evidence = True
                 if kind == "approve" and (
                     meta.get("integrity_ok") is False or row["review_status"] == "rejected"
                     or (row["void_status"] != "valid" and not options.get("allow_restore_valid"))
@@ -636,14 +691,16 @@ class AdmissionService:
                 original = Path(row["source_file_path"]).resolve()
                 if src == original:
                     raise PermissionError("安全拦截：禁止移动原始工程总图")
-                if src is None or not src.is_file():
+                if src is None or (kind != 'void' and not src.is_file()):
                     raise FileNotFoundError(f"关联文件缺失: id={row['id']}")
                 if src.suffix.lower() != "." + str(row["file_format"]).lower():
                     raise UserFacingError(f"文件格式与登记不一致: {src.name}")
-                self._check_path(src)
+                self._check_path(Path(source))
                 if row["admission_status"] == "approved":
                     if not official or (pending and (src == pending or src.is_relative_to(pending))):
                         raise UserFacingError("正式文件路径与配置不一致")
+                    if kind == 'void' and src in other_official_paths:
+                        raise UserFacingError('正式文件也被其他图组引用，请先核对')
                     if not src.is_relative_to(official):
                         # 允许用户在设置页切换正式入库目录后，继续作废或编辑此前已入库到旧正式目录的图纸；
                         # 仍通过 SafetyGuard 可写校验、原始总图排重校验与下方 SHA-256 校验保证安全。
@@ -657,6 +714,9 @@ class AdmissionService:
                         if any(src == Path(p).resolve() for p in source_paths):
                             raise PermissionError("安全拦截：禁止移动原始工程总图")
                         source_official_roots.add(str(src.parent.resolve()))
+                    if kind == 'void' and file_absent(source):
+                        missing_files[str(row['id'])] = str(src)
+                        continue
                     if kind == "approve":
                         dst = src  # 已入库编辑不移动、不重命名既有文件。
                     else:
@@ -738,8 +798,15 @@ class AdmissionService:
                     "consumed_decision_ids": consumed_decision_ids}
             if source_official_roots:
                 plan["source_official_roots"] = sorted(source_official_roots)
+            if missing_files:
+                plan['missing_official_files'] = missing_files
+            expected_missing = options.get('expected_missing_official_ids')
+            if expected_missing is not None and sorted(missing_files) != expected_missing:
+                raise UserFacingError('正式文件缺失状态在确认后变化，请重新核对')
             from modules.ledger_admission import prepare, install
             prepare(self.db, plan, rows, {**options, "primary_id": drawing_id}, resources, self.guard)
+            if options.get('require_missing') and not (missing_files or missing_evidence or plan.get('missing_ledger_row')):
+                raise UserFacingError('图组目前未发现缺失项，请重新扫描')
             self._write(plan)  # 失败则尚未发生任何文件移动。
             try:
                 for item in files:

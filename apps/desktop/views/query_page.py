@@ -21,10 +21,12 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QDialogButtonBox,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QInputDialog,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -559,6 +561,7 @@ class QueryPage(QWidget):
         self._current_preview_img_path: str = ""
         self._latest_import_id: Optional[int] = None
         self._last_void_dialog: Optional[_VoidRecordsDialog] = None
+        self._removal_worker = None
 
         self._query_entries = []
         self._query_pending = False
@@ -611,6 +614,10 @@ class QueryPage(QWidget):
 
         self.void_records_btn = QPushButton("作废记录 (0)")
         self.void_records_btn.clicked.connect(self.open_void_records_dialog)
+        self.remove_drawing_btn = QPushButton("作废 / 移出图库")
+        self.remove_drawing_btn.clicked.connect(lambda: self._prepare_removal())
+        self.scan_missing_btn = QPushButton("清理失效项")
+        self.scan_missing_btn.clicked.connect(lambda: self._prepare_removal(scan=True))
         self.unlinked_btn = QPushButton("未关联文件 (0)")
         self.unlinked_btn.setVisible(False)
         self.unlinked_btn.clicked.connect(lambda: self._open_aux_dialog("unlinked"))
@@ -627,6 +634,8 @@ class QueryPage(QWidget):
         self.refresh_btn.clicked.connect(self.refresh)
 
         head.addWidget(self.void_records_btn)
+        head.addWidget(self.remove_drawing_btn)
+        head.addWidget(self.scan_missing_btn)
         head.addWidget(self.unlinked_btn)
         head.addWidget(self.ambiguous_img_btn)
         head.addWidget(self.open_official_dir_btn)
@@ -770,7 +779,7 @@ class QueryPage(QWidget):
         self.result_table.verticalHeader().setVisible(False)
         self.result_table.verticalHeader().setDefaultSectionSize(44)
         self.result_table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.result_table.setSelectionMode(QTableWidget.SingleSelection)
+        self.result_table.setSelectionMode(QTableWidget.ExtendedSelection)
         self.result_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.result_table.setAlternatingRowColors(True)
         self.result_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -2169,6 +2178,142 @@ class QueryPage(QWidget):
         dlg = self.build_void_records_dialog()
         dlg.exec()
 
+    def _prepare_removal(self, *, scan=False):
+        if self._removal_worker is not None:
+            return
+        if self._query_pending and not scan:
+            show_toast(self, "查询结果还在更新")
+            return
+        ctx = self.ctx
+        library, official, pending = ctx.active_library_id, ctx.official_library_dir, ctx.pending_review_dir
+        selected = None
+        if not scan:
+            entries = [self._selected_entry or {}]
+            if self.list_stack.currentWidget() is self.result_table:
+                entries = [self._rows_cache[index.row()] for index in self.result_table.selectionModel().selectedRows()]
+            selected = {int(row['id']): int(row['version']) for entry in entries
+                        if entry.get('entry_type') == 'library' for row in entry['items']
+                        if row['admission_status'] == 'approved'}
+            if not selected:
+                show_toast(self, "请选择当前图库中已正式入库的图纸")
+                return
+        from core.drawing_void import plan_removal, remove_groups
+        def confirm(result):
+            groups, clear = self._confirm_removal(result, scan=scan)
+            if not groups:
+                return
+            if (library, official, pending) != (ctx.active_library_id, ctx.official_library_dir, ctx.pending_review_dir):
+                QMessageBox.warning(self, "请重新选择", "当前图库或目录已变化。")
+                return
+            cleanup, guard = ctx.rejected_cleanup, ctx.safety_guard
+            backup_root = ctx.backups_dir if clear else None
+            self._run_removal_worker(lambda progress: remove_groups(
+                ctx.db, library, groups, cleanup=cleanup, official=official, pending=pending,
+                guard=guard, backup_root=backup_root, require_missing=scan, progress=progress),
+                self._removal_finished)
+        self._run_removal_worker(lambda _progress: plan_removal(
+            ctx.db, library, ctx.safety_guard, selected_versions=selected), confirm)
+
+    def _run_removal_worker(self, operation, callback):
+        from apps.desktop.views.workers import FunctionWorker
+        worker = FunctionWorker(operation, self)
+        self._removal_worker = worker
+        self.remove_drawing_btn.setEnabled(False)
+        self.scan_missing_btn.setEnabled(False)
+        self.scan_missing_btn.setText("正在核对…")
+        worker.removal_callback = callback
+        worker.progressed.connect(self.scan_missing_btn.setToolTip)
+        worker.completed.connect(self._removal_worker_completed)
+        worker.failed.connect(self._removal_worker_failed)
+        worker.finished.connect(self._removal_worker_finished)
+        worker.start()
+
+    def _removal_worker_completed(self, result):
+        self.sender().removal_callback(result)
+
+    def _removal_worker_failed(self, message):
+        QMessageBox.warning(self, "操作未完成", message)
+
+    def _removal_worker_finished(self):
+        worker = self.sender()
+        if self._removal_worker is worker:
+            self._removal_worker = None
+            self.remove_drawing_btn.setEnabled(True)
+            self.scan_missing_btn.setEnabled(True)
+            self.scan_missing_btn.setText("清理失效项")
+            self.scan_missing_btn.setToolTip("")
+        worker.deleteLater()
+
+    def _confirm_removal(self, result, *, scan):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("清理失效项" if scan else "作废 / 移出图库")
+        layout = QVBoxLayout(dialog)
+        summary = QLabel(f"{len(result['groups'])} 组可处理 · {len(result['blocked'])} 组需核对\n"
+                         "退库后可在「作废记录」中查看。已核实缺失的文件或总账行会跳过。")
+        summary.setWordWrap(True)
+        layout.addWidget(summary)
+        listing = QListWidget(dialog)
+        listing.setWordWrap(True)
+        layout.addWidget(listing)
+        items = []
+        for group in result['groups']:
+            status = []
+            if group['missing_files']:
+                status.append("已缺文件 " + "、".join(group['missing_files'].values()))
+            if group['missing_ledger']:
+                status.append("原总账已无该图号")
+            label = f"{group['drawing_no']} · " + "、".join(group['filenames'])
+            if status:
+                label += "\n" + "；".join(status)
+            item = QListWidgetItem(label, listing)
+            item.setCheckState(Qt.Unchecked if scan else Qt.Checked)
+            items.append((item, group))
+        for reason in result['blocked']:
+            item = QListWidgetItem("需核对 · " + reason, listing)
+            item.setFlags(Qt.ItemIsEnabled)
+        clear = QCheckBox("同时清除系统记录及独有缓存，以便重新导入（保留备份）")
+        layout.addWidget(clear)
+        buttons = QDialogButtonBox(dialog)
+        execute = buttons.addButton("确认退库", QDialogButtonBox.AcceptRole)
+        cancel = buttons.addButton("取消" if items else "关闭", QDialogButtonBox.RejectRole)
+        execute.setAutoDefault(False)
+        cancel.setDefault(True)
+        layout.addWidget(buttons)
+        buttons.rejected.connect(dialog.reject)
+        checked = lambda: [group for item, group in items if item.checkState() == Qt.Checked]
+        def update():
+            execute.setEnabled(bool(checked()))
+            execute.setText("退库并清除" if clear.isChecked() else "确认退库")
+            execute.setObjectName("DangerButton" if clear.isChecked() else "")
+            execute.style().unpolish(execute)
+            execute.style().polish(execute)
+        def confirm():
+            if clear.isChecked() and sum(len(group['versions']) for group in checked()) > 3:
+                text, accepted = QInputDialog.getText(dialog, "确认清除", "请输入「确认删除」继续：")
+                if not accepted or text != "确认删除":
+                    return
+            dialog.accept()
+        clear.setEnabled(bool(items))
+        listing.itemChanged.connect(update)
+        clear.toggled.connect(update)
+        buttons.accepted.connect(confirm)
+        update()
+        dialog.resize(620, 410)
+        return (checked(), clear.isChecked()) if dialog.exec() == QDialog.Accepted else ([], False)
+
+    def _removal_finished(self, result):
+        from apps.desktop.views.workflow_actions import action_report, _show_action_list
+        from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
+        action_report(self.ctx, "query_drawing_removal", result)
+        if result['voided'] or result['recovery_error']:
+            self._after_void_restored()
+            schedule_html_catalog_publish(self.ctx)
+        details = result['skipped'] + ([result['recovery_error']] if result['recovery_error'] else [])
+        details += [f"备份 · {path}" for path in result['backups']]
+        _show_action_list(self, "退库结果",
+                          f"已退库 {result['voided']} 份 · 已清除 {result['deleted']} 条记录",
+                          "\n".join(details))
+
     def keyPressEvent(self, event) -> None:
         """查图键盘流：↑/↓ 切行，输入框有焦点时不拦截"""
         key = event.key()
@@ -2220,13 +2365,17 @@ class QueryPage(QWidget):
         row_idx = self.result_table.rowAt(pos.y())
         if row_idx < 0:
             return
-        self.result_table.selectRow(row_idx)
+        if not self.result_table.selectionModel().isRowSelected(row_idx):
+            self.result_table.selectRow(row_idx)
 
-        entry = self._get_selected_entry()
+        entry = self._rows_cache[row_idx]
         menu = QMenu(self)
 
         act_copy = menu.addAction("复制图号 (&C)")
         act_copy.triggered.connect(self._copy_current_drawing_no)
+        if entry.get('entry_type') == 'library':
+            remove = menu.addAction("作废 / 移出图库")
+            remove.triggered.connect(lambda: self._prepare_removal())
 
         file_path = ""
         if entry:
