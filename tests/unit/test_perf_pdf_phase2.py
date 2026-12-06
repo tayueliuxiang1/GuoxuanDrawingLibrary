@@ -14,6 +14,8 @@ from PIL import Image
 
 from core.agent.reviewer import IndependentDrawingReviewer
 from modules.drawing_identity import detect_void_markers
+import pdfplumber
+from modules import pdf_splitter as pdf_splitter_module
 from modules.ocr_engine import LocalOcrEngine, clear_ocr_cache
 from modules.pdf_splitter import PdfSplitter
 from modules.split_models import SplitDrawingUnit
@@ -36,6 +38,37 @@ def _make_pdf(path: Path, pages: int = 1) -> Path:
     doc.save(str(path))
     doc.close()
     return path
+
+
+def test_vector_page_does_not_open_pdfplumber(tmp_path: Path, monkeypatch) -> None:
+    """PyMuPDF 已能取到文本时，不再为每一页重复打开整本 pdfplumber 文档。"""
+    pdf = _make_pdf(tmp_path / "vector.pdf", pages=1)
+    opens = []
+    real_open = pdfplumber.open
+
+    def counting_open(*args, **kwargs):
+        opens.append(args)
+        return real_open(*args, **kwargs)
+
+    monkeypatch.setattr(pdf_splitter_module.pdfplumber, "open", counting_open)
+    splitter = PdfSplitter(ocr_engine=MagicMock())
+    plans, filtered = splitter._plan_one_page(
+        src=pdf, page_idx=0, fn_cand=None, page_count=1, prefer_rot_hint=None
+    )
+    assert plans and not filtered
+    assert not opens
+
+
+def test_pdf_split_reports_page_and_export_progress(tmp_path: Path) -> None:
+    pdf = _make_pdf(tmp_path / "progress.pdf", pages=2)
+    events = []
+    splitter = PdfSplitter(ocr_engine=MagicMock())
+    units, _ = splitter.split_file(
+        pdf, tmp_path / "out", progress_cb=lambda pct, text: events.append((int(pct), text))
+    )
+    assert units
+    assert any("第 1/2 页" in text for _, text in events)
+    assert any("正在导出" in text for _, text in events)
 
 
 def test_large_image_skips_hash_and_cache_while_small_image_hits() -> None:
@@ -217,7 +250,8 @@ def test_plan_one_page_opens_pymupdf_inside_each_worker_thread(
         ]
         results = [future.result() for future in futures]
 
-    assert len(set(opened_by_thread)) == 3, "3 个 worker 必须各自独立打开 PDF"
+    # 线程池可能复用线程；关键是每次规划都独立 open，而不是跨任务共享句柄。
+    assert len(opened_by_thread) == 3, "3 页必须各自独立打开 PDF"
     for page_idx, (plans, filtered) in enumerate(results):
         assert all(p["page_idx"] == page_idx for p in plans)
         assert filtered == []

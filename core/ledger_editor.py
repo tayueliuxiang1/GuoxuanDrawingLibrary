@@ -100,7 +100,7 @@ class LedgerEditorService:
             imported=next((item for item in self.db.list_ledger_imports()
                 if item['library_id']==drawing['library_id'] and Path(item['workbook_path']).resolve()==Path(receipt['workbook']).resolve()),None)
             if not imported:
-                raise ValueError('图纸关联的历史总账索引已缺失，请先重新导入该总账')
+                raise ValueError('图纸关联的当前总账索引已缺失，请先重新导入该总账')
         sheet = record['sheet_name'] if record else receipt.get('sheet')
         row = int(record['row_index']) if record else receipt.get('row')
         digest = None
@@ -132,7 +132,7 @@ class LedgerEditorService:
                 matching = {r+1 for (r,c),cell in cells.items() if c==2 and r>header
                             and ledger._normal(cell[1])==ledger._normal(drawing['drawing_no'])}
                 if len(matching)>1:
-                    raise ValueError("总账中存在多个相同模具编号，请在历史总账页选择具体行")
+                    raise ValueError("总账中存在多个相同模具编号，请在当前总账页选择具体行")
                 row = next(iter(matching),None)
             if row:
                 expected = record['raw_drawing_no'] if record else receipt.get('mould_number') or drawing['drawing_no']

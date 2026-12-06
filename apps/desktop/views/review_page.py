@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from time import perf_counter
 from core.issue_labels import issue_type_cn, origin_zone_cn, split_location_brief
+from core.user_facing_error import UserFacingError
 from apps.desktop.views.read_jobs import LatestRead
 from apps.desktop.views.business_panel import BusinessFieldsPanel
 from apps.desktop.views.review_reads import ReviewReadCache
@@ -71,10 +72,13 @@ from PySide6.QtWidgets import (
 )
 
 from apps.desktop.context import AppContext
-from apps.desktop.error_display import friendly_error, friendly_exception, friendly_reasons, friendly_task_stage
+from apps.desktop.error_display import (
+    explain_failure, friendly_error, friendly_exception, friendly_reasons, friendly_task_stage,
+)
 from apps.desktop.theme import COLOR_DANGER, COLOR_SUCCESS, COLOR_WARNING
 from apps.desktop.views.file_actions import open_or_locate_local_file
-from apps.desktop.views.preview_image import read_preview_pixmap
+from apps.desktop.views.preview_image import read_preview_pixmap, show_section_comparison
+from apps.desktop.widgets.inline_status_banner import InlineStatusBanner
 from apps.desktop.widgets.toast_banner import show_toast
 from apps.desktop.views.workers import VoidWorker, DrawingProcessWorker, ReviewBlockedPurgeWorker
 from core.agent import AgentExecutionReport, AgentTaskMode, AgentTaskRequest
@@ -922,7 +926,7 @@ class ReviewPage(QWidget):
         head.addWidget(self.batch_confirm_btn)
         head.addWidget(self.link_group_btn)
         head.addWidget(refresh_btn)
-        # 入库前置引导：未导入历史总账时入库按钮会灰掉，这里给出明确原因与一键跳转，
+        # 入库前置引导：未导入当前总账时入库按钮会灰掉，这里给出明确原因与一键跳转，
         # 避免使用者只看到灰按钮却不知道下一步做什么。
         self.ledger_hint_lbl = QLabel("")
         self.ledger_hint_lbl.setObjectName("WarningText")
@@ -1008,21 +1012,16 @@ class ReviewPage(QWidget):
 
         self.status_filter = QComboBox()
         self.status_filter.addItem("待审核列表（默认）", "pending_queue")
-        self.status_filter.addItem("全部图纸", "all")
+        self.status_filter.addItem("全部图纸（不含旧版）", "all")
         self.status_filter.addItem("已正式入库", "approved")
-        self.status_filter.addItem("仅异常与作废", "anomalies")
         self.status_filter.addItem("待审核", "pending_review")
-        self.status_filter.addItem("审校中", "reviewing")
-        self.status_filter.addItem("自动预确认", "auto_confirmed")
-        self.status_filter.addItem("已人工确认", "confirmed")
         self.status_filter.addItem("审校阻断", "review_blocked")
-        self.status_filter.addItem("待人工核对", "needs_reconcile")
-        self.status_filter.addItem("作废相关", "void")
+        self.status_filter.addItem("仅异常与作废", "anomalies")
         self.status_filter.addItem("已驳回", "rejected")
         self.status_filter.addItem("有效图纸", "void_valid")
         self.status_filter.addItem("疑似作废", "suspected_void")
         self.status_filter.addItem("已作废", "void_confirmed")
-        self.status_filter.addItem("全部作废(疑似+已作废)", "void_any")
+        self.status_filter.addItem("旧版归档", "superseded")
         self.status_filter.activated.connect(self._on_user_filter_activated)
         self.status_filter.currentIndexChanged.connect(self.refresh)
         l_lay.addWidget(self.status_filter)
@@ -1062,18 +1061,27 @@ class ReviewPage(QWidget):
         self.drawings_table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.drawings_table.customContextMenuRequested.connect(self._show_drawings_table_context_menu)
         self.drawings_table.setHorizontalHeaderLabels(
-            ["选", "缩略图", "图号", "格式/位置", "状态", "异常", "类型", "整理状态", "作废状态", "作废依据"]
+            ["选", "图", "图号", "格式/位置", "状态", "异常", "类型", "整理状态", "作废状态", "作废依据"]
         )
         self.drawings_table.setIconSize(QSize(48, 34))
         self.drawings_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.drawings_table.setColumnWidth(0, 28)
         self.drawings_table.setColumnWidth(4, 68)
         self.drawings_table.setColumnWidth(5, 86)
-        # 隐藏冗余细节列以保证左栏简洁聚焦（底层数据仍完整保留用于审计及测试）
-        for hidden_col in (1, 3, 5, 6, 7, 8, 9):
+        # 隐藏冗余细节列；缩略图、图号、状态三列保留，窄面板下也要能同时看到。
+        for hidden_col in (3, 5, 6, 7, 8, 9):
             self.drawings_table.setColumnHidden(hidden_col, True)
         self.drawings_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.drawings_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        # 可读性：缩略图固定窄列、图号自适应、状态固定可见、浅斑马纹。
+        self.drawings_table.verticalHeader().setDefaultSectionSize(52)
+        self.drawings_table.setAlternatingRowColors(True)
+        self.drawings_table.setIconSize(QSize(40, 28))
+        self.drawings_table.horizontalHeader().setMinimumSectionSize(32)
+        self.drawings_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.drawings_table.setColumnWidth(0, 30)
+        self.drawings_table.setColumnWidth(1, 48)
+        self.drawings_table.setColumnWidth(4, 56)
         self.drawings_table.verticalHeader().setVisible(False)
         self.drawings_table.setAlternatingRowColors(True)
         self.drawings_table.itemSelectionChanged.connect(self._on_drawing_selected)
@@ -1147,9 +1155,8 @@ class ReviewPage(QWidget):
         self.header_meta_lbl.setWordWrap(True)
         self.header_meta_lbl.hide()
 
-        self.guidance_banner = QLabel("")
-        self.guidance_banner.setObjectName("InlineAlertWarn")
-        self.guidance_banner.setWordWrap(True)
+        self.guidance_banner = InlineStatusBanner(right_card)
+        self.guidance_banner.setLevel("warn")
         self.guidance_banner.setVisible(False)
         r_lay.addWidget(self.guidance_banner)
 
@@ -1240,9 +1247,6 @@ class ReviewPage(QWidget):
         self.save_information_btn=QPushButton("仅保存信息")
         self.save_information_btn.clicked.connect(lambda: self.save_information())
         r_lay.addWidget(self.save_information_btn)
-        self.edit_excel_fields_btn=QPushButton("编辑全部业务字段 / Excel")
-        self.edit_excel_fields_btn.clicked.connect(self.edit_excel_fields)
-        r_lay.addWidget(self.edit_excel_fields_btn)
         version_row = QHBoxLayout()
         self.replace_version_btn = QPushButton('替换已有版本…')
         self.replace_version_btn.setToolTip('先查看差异并确认；同步原 Excel 行，旧正式文件留档')
@@ -1363,7 +1367,6 @@ class ReviewPage(QWidget):
         r_lay.insertWidget(2,self.business_panel)
         self.business_panel.ready_changed.connect(self._business_ready)
         self.business_panel.busy_changed.connect(lambda _busy:self._business_ready(self.business_panel.ready))
-        self.edit_excel_fields_btn.setText('查看字段差异')
         self.confirm_btn.setObjectName('PrimaryButton')
         self.save_information_btn.setText('保存草稿')
         self.save_information_btn.setToolTip('保存右侧全部业务字段；待审核保存草稿，正式库同步原 Excel')
@@ -1379,10 +1382,6 @@ class ReviewPage(QWidget):
         actions.addWidget(self.void_btn,1)
         self.void_btn.setObjectName('DangerButton')
         footer_layout.addLayout(actions)
-        secondary=QHBoxLayout()
-        r_lay.removeWidget(self.edit_excel_fields_btn)
-        secondary.addWidget(self.edit_excel_fields_btn)
-        footer_layout.addLayout(secondary)
         r_lay.removeItem(version_row)
         footer_layout.addLayout(version_row)
         r_lay.removeItem(nav_row)
@@ -1532,7 +1531,6 @@ class ReviewPage(QWidget):
         self.drawing_title_edit.setReadOnly(not information_editable)
         self.material_edit.setReadOnly(not information_editable)
         self.save_information_btn.setEnabled(information_editable)
-        self.edit_excel_fields_btn.setEnabled(information_editable)
         self.edit_comment_action.setEnabled(enabled)
         if hasattr(self, "void_status_combo"):
             self.void_status_combo.setEnabled(enabled)
@@ -1582,14 +1580,7 @@ class ReviewPage(QWidget):
         if not text:
             self.guidance_banner.setVisible(False)
             return
-        obj_map = {
-            "error": "InlineAlertError",
-            "success": "InlineAlertSuccess",
-            "warn": "InlineAlertWarn",
-        }
-        self.guidance_banner.setObjectName(obj_map.get(level, "InlineAlertWarn"))
-        self.guidance_banner.style().unpolish(self.guidance_banner)
-        self.guidance_banner.style().polish(self.guidance_banner)
+        self.guidance_banner.setLevel(level)
         self.guidance_banner.setText(text)
         self.guidance_banner.setVisible(True)
 
@@ -1976,6 +1967,8 @@ class ReviewPage(QWidget):
             admission_filter = "pending_queue"
         elif status_key == "approved":
             admission_filter = ADMISSION_STATUS_APPROVED
+        elif status_key == "superseded":
+            admission_filter = "superseded"
         elif status_key == "anomalies":
             review_filter = None
         elif status_key == "void_valid":
@@ -2063,6 +2056,10 @@ class ReviewPage(QWidget):
                 ):
                     filtered_rows.append(item)
             rows = filtered_rows
+        if status_key == "all":
+            # 替换后旧版只进「旧版归档」，主列表保持一图一行，避免同时出现
+            # 新版本和「旧版归档」两条看起来像重复记录。
+            rows = [r for r in rows if str(r.get("admission_status") or "") != "superseded"]
 
         self._drawings_cache = rows
         from modules.drawing_identity import cad_attribute_title
@@ -2120,12 +2117,15 @@ class ReviewPage(QWidget):
                 else STATUS_DISPLAY_MAP.get(st_raw, st_raw)
             )
             st_item = QTableWidgetItem(st_disp)
+            st_item.setTextAlignment(Qt.AlignCenter)
             if st_raw in ("review_blocked", "rejected") or v_st == VOID_STATUS_CONFIRMED:
-                st_item.setForeground(QBrush(QColor(COLOR_DANGER)))
+                fg, bg = COLOR_DANGER, QColor(COLOR_DANGER).lighter(235)
             elif st_raw in ("pending_review", "needs_reconcile") or v_st == VOID_STATUS_SUSPECTED:
-                st_item.setForeground(QBrush(QColor(COLOR_WARNING)))
+                fg, bg = COLOR_WARNING, QColor(COLOR_WARNING).lighter(240)
             else:
-                st_item.setForeground(QBrush(QColor(COLOR_SUCCESS)))
+                fg, bg = COLOR_SUCCESS, QColor(COLOR_SUCCESS).lighter(240)
+            st_item.setForeground(QBrush(QColor(fg)))
+            st_item.setBackground(QBrush(bg))
             self.drawings_table.setItem(r, 4, st_item)
 
             flags_list = [str(f) for f in (meta.get("anomaly_flags") or [])]
@@ -2387,7 +2387,12 @@ class ReviewPage(QWidget):
         self.locate_source_btn.setEnabled(bool(item.get("source_file_path")))
 
         is_pdf = str(item.get("file_format") or "").strip().lower() == "pdf"
-        is_cs = bool(item.get("is_countersigned"))
+        # 老数据/识别漏判时 is_countersigned 可能未落库；文件名带「会签」的 PDF
+        # 也按会签版预勾，用户仍可手动取消。否则会签 PDF 会被当成普通 PDF，
+        # 与在库普通 PDF 误判为同角色而走不了新增角色入库。
+        is_cs = bool(item.get("is_countersigned")) or (
+            is_pdf and "会签" in Path(active_split_path).stem
+        )
         self.countersign_chk.blockSignals(True)
         self.countersign_chk.setChecked(is_cs if is_pdf else False)
         self._current_loaded_countersigned = is_cs if is_pdf else False
@@ -2533,7 +2538,7 @@ class ReviewPage(QWidget):
         elif "missing_drawing_no" in flags_list or not str(item.get("drawing_no") or "").strip():
             self._show_guidance("未能自动识别图号，请参考画面标题栏手工输入图号后点击「确认并保存」。", "warn")
         elif "low_image_quality" in flags_list:
-            self._show_guidance("扫描件清晰度较低，建议放大核对图号与图名后点击「确认并保存」。", "warn")
+            self._show_guidance("扫描件清晰度较低，建议放大核对图号后点击「确认并保存」。", "warn")
         elif mat_conflict:
             self._show_guidance("存在多处材质描述差异，请在「采用材质」确认无误后点击「确认并保存」。", "warn")
         else:
@@ -2988,11 +2993,9 @@ class ReviewPage(QWidget):
             self._show_guidance("当前图纸处于审校锁定状态，禁止恢复。", "error")
             self.status_banner.setText("⚠ 当前选中图纸处于审校锁定状态，禁止恢复。")
             return
-        reason,accepted=QInputDialog.getText(self,"恢复有效","请输入恢复原因：")
-        if not accepted:return
-        if not reason.strip():
-            self._show_guidance("请填写恢复原因。","warn");return
-        self.comment_edit.setText(reason.strip())
+        # 恢复有效是单步界面操作，不再强制填写原因；审计仍保留操作人和时间。
+        reason = "恢复有效（界面确认）"
+        self.comment_edit.setText(reason)
         cur_id = int(self._current_drawing_id)
         try:
             next_rev_st = self.ctx.db.restore_drawing_valid(
@@ -3053,43 +3056,67 @@ class ReviewPage(QWidget):
                     self.refresh(preferred_drawing_id=did)
             if self.on_data_changed:self.on_data_changed()
         return self.business_panel.save(on_success=completed,
-            is_countersigned=self.countersign_chk.isChecked() if self.countersign_chk.isEnabled() else None)
+            is_countersigned=self.countersign_chk.isChecked() if self.countersign_chk.isEnabled() else None,
+            show_feedback=on_success is None)
 
     def replace_official_version(self, restore=False):
-        if self._selection_loading or self.business_panel.busy:
+        if self._selection_loading or self.business_panel.busy or self._is_processing:
             self._show_guidance('请等待当前读取或保存完成。', 'warn')
             return False
-        if self.business_panel.has_changes():
-            self.business_panel.show_differences()
-            self._show_guidance('右侧字段有未保存修改，请先保存再替换或恢复版本。','warn')
+        if self._current_drawing_id is None or not self.business_panel.ready:
             return False
-        from core.drawing_replacement import DrawingReplacementService
-        from apps.desktop.views.workflow_actions import confirm_action,action_report
-        from modules.ledger_admission import HEADERS
-        if self._current_drawing_id is None:
+        if self._current_review_status in LOCKED_REVIEW_STATUSES:
+            self._show_guidance('当前图纸仍处于审校锁定状态，不能替换版本。', 'warn')
             return False
         try:
             current=self.ctx.db.get_drawing(self._current_drawing_id)
-            if not restore:
-                meta=self._parse_meta(current.get('metadata_json','{}'))
-                expected_material=meta.get('manual_confirmed_material')
-                if expected_material is None:
-                    expected_material=(meta.get('recognition_evidence') or {}).get('extracted_material','')
-                if (self.drawing_no_edit.text().strip().upper()!=str(current['drawing_no']).strip().upper()
-                        or self.drawing_title_edit.text().strip()!=str(current['drawing_title'] or '').strip()
-                        or self.material_edit.text().strip()!=str(expected_material or '').strip()
-                        or bool(self.countersign_chk.isChecked())!=bool(current['is_countersigned'])):
-                    raise ValueError('请先点击“仅保存信息”保存当前修改，再查看替换差异')
-            service=DrawingReplacementService(self.ctx.db,self.ctx.safety_guard)
-            drawing_id=self._current_drawing_id
-            official,pending=self.ctx.official_library_dir,self.ctx.pending_review_dir
-            return self._start_version_job(
-                lambda progress: service.preview(drawing_id,official=official,pending=pending,restore=restore),
-                lambda preview:self._confirm_version_preview(service,preview,restore),
-                '正在检查图纸、总账和截面图差异…')
+            if not current:
+                raise UserFacingError('图纸记录已不存在，请刷新审核列表')
+            if restore:
+                if self.business_panel.has_changes():
+                    self.business_panel.show_differences()
+                    raise UserFacingError('请先核对右侧未保存的字段，再恢复上一版本')
+                return self._preview_official_version(current['id'], restore=True)
+            if current['admission_status'] in ('approved', 'superseded'):
+                raise UserFacingError('请选择要入库的新版图纸，再替换已有版本')
+            if not self.drawing_no_edit.text().strip():
+                raise UserFacingError('请核对标题栏并填写完整图号，再替换已有版本')
+            if normalize_void_status(self.void_status_combo.currentData()) != VOID_STATUS_VALID:
+                raise UserFacingError('请先核实新版图纸的有效状态，再替换已有版本')
+            meta = self._parse_meta(current.get('metadata_json', '{}'))
+            material = meta.get('manual_confirmed_material')
+            if material is None:
+                material = (meta.get('recognition_evidence') or {}).get('extracted_material')
+            if (self.business_panel.has_changes()
+                    or self.drawing_no_edit.text().strip().upper() != str(current['drawing_no']).strip().upper()
+                    or self.drawing_title_edit.text().strip() != str(current['drawing_title'] or '').strip()
+                    or self.material_edit.text().strip() != str(material or '').strip()
+                    or (current['file_format'] == 'pdf'
+                        and bool(self.countersign_chk.isChecked()) != bool(current['is_countersigned']))):
+                return self.save_information(refresh_after=False,
+                    on_success=lambda _result: self._preview_official_version(current['id'], restore=False))
+            return self._preview_official_version(current['id'], restore=False)
         except Exception as exc:
             self._version_failed(friendly_exception(exc))
             return False
+
+    def _preview_official_version(self, drawing_id, *, restore):
+        from core.drawing_replacement import DrawingReplacementService
+
+        service = DrawingReplacementService(self.ctx.db, self.ctx.safety_guard)
+        official, pending = self.ctx.official_library_dir, self.ctx.pending_review_dir
+        countersign_override = (
+            self.countersign_chk.isChecked()
+            if getattr(self, "countersign_chk", None) and self.countersign_chk.isEnabled()
+            else None
+        )
+        return self._start_version_job(
+            lambda _progress: service.preview(
+                drawing_id, official=official, pending=pending, restore=restore,
+                countersign_override=countersign_override,
+            ),
+            lambda preview: self._confirm_version_preview(service, preview, restore),
+            '正在检查图纸、总账和截面图差异…')
 
     def _start_version_job(self,operation,completed,message):
         from apps.desktop.views.workers import FunctionWorker
@@ -3117,7 +3144,10 @@ class ReviewPage(QWidget):
         return True
 
     def _version_failed(self,message):
-        self._show_guidance('版本操作未完成：'+message,'error')
+        self._show_guidance(
+            explain_failure(message, next_step="按上述原因处理后重试；技术详情已写入日志。"),
+            "error",
+        )
         self.ctx.emit_event('ADMISSION_BLOCKED','版本操作未完成',level='WARNING',extra={'error':message})
 
     def _confirm_version_preview(self,service,preview,restore):
@@ -3125,20 +3155,36 @@ class ReviewPage(QWidget):
         from modules.ledger_admission import HEADERS
         try:
             action='恢复上一版本' if restore else '替换已有版本'
-            reason,accepted=QInputDialog.getText(self,action,'请填写操作原因：')
-            if not accepted:return False
-            if not reason.strip():raise ValueError('操作原因不能为空')
+            # 确认窗口本身就是明确确认，不再额外要求手填原因；审计保留操作人。
+            reason = f"{action}（界面确认）"
             changes=[f'{HEADERS[i]}：{old if old not in (None, "") else "空"} → {new if new not in (None, "") else "空"}'
                      for i,(old,new) in enumerate(zip(preview['before_values'],preview['values'])) if old!=new]
             changes += [f"旧版记录 {i} 将归档" for i in preview['old_ids']]
             changes += [f"新启用记录 {i}" for i in preview['new_ids']]
             changes += [f'{kind}：{action}' for kind,action in preview.get('role_actions',{}).items()]
+            if preview.get('ledger_sources'):
+                # 替换总账原行时，历史图纸目录里的旧图会随本次替换移入版本归档。
+                names = '、'.join(Path(item['path']).name for item in preview['ledger_sources'])
+                changes.append(f"历史总账原图 {len(preview['ledger_sources'])} 份将移入「已替换文档」：{names}")
             changes += [f"名称：{', '.join(preview['old_titles'].values()) or '空'} → {preview['title'] or '沿用旧值'}"]
             changes += ['截面图：替换' if preview['image_changed'] else '截面图：保留旧图']
+            if preview.get('ledger_row_replacement'):
+                changes.append('旧版本：总账最初的一行（正式库没有同类别旧图纸）')
+            old_sec = str(preview.get('old_section_image_path') or '')
+            new_sec = str(preview.get('new_section_image_path') or '')
+            if preview.get('image_changed') and (
+                (old_sec and Path(old_sec).is_file()) or (new_sec and Path(new_sec).is_file())
+            ):
+                try:
+                    show_section_comparison(self, old_sec, new_sec, restore=restore)
+                except Exception:
+                    pass  # 对比是辅助确认，不阻断本次受控替换
             if preview['missing_fields']:
                 changes.append('沿用旧版，待核对：'+'、'.join(preview['missing_fields']))
             if not confirm_action(self,action+'前核对',
-                    f"模具编号：{preview['number']}。将更新原 Excel 第 {preview['edits']['edit_row']} 行并归档旧正式图纸。\n"
+                    f"模具编号：{preview['number']}。将更新原 Excel 第 {preview['edits']['edit_row']} 行"
+                    + ('并归档旧正式图纸。' if preview.get('old_ids')
+                       else '；正式库没有同类别旧图纸，本次替换总账最初的一行。') + '\n'
                     '存放地、定尺、物料编码及备注等人工字段保留。',
                     '\n'.join(changes),'确认'+action):return False
             return self._start_version_job(lambda progress:service.execute(preview,reason=reason,progress_cb=progress,allow_cross_volume=True),
@@ -3154,7 +3200,8 @@ class ReviewPage(QWidget):
             self._last_ui_report_path=action_report(self.ctx,'restore_version' if restore else 'replace_version',result)
             self.ctx.emit_event('ADMISSION_RESTORED' if restore else 'ADMISSION_REPLACED',action+'完成',extra=result)
             self._last_approved_id=result['drawing_ids'][0]
-            self.set_batch_scope('',target_drawing_id=result['drawing_ids'][0],status_filter='approved')
+            # 替换完成后留在主列表，不跳进「已正式入库」筛选里制造“又多了一个入库文件”的感觉。
+            self.set_batch_scope('',target_drawing_id=result['drawing_ids'][0],status_filter='all')
             self._show_guidance(action+'完成；原 Excel 已同步，旧版本已留档。','success')
             from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
             schedule_html_catalog_publish(self.ctx)
@@ -3178,33 +3225,90 @@ class ReviewPage(QWidget):
             return False
         current=self.ctx.db.get_drawing(self._current_drawing_id)
         is_approved=bool(current and current['admission_status']=='approved')
+        if current and not is_approved and self._current_review_status not in LOCKED_REVIEW_STATUSES:
+            from core.drawing_replacement import DrawingReplacementService, role
+
+            service = DrawingReplacementService(self.ctx.db, self.ctx.safety_guard)
+            try:
+                number = self.drawing_no_edit.text().strip()
+                matches = service.matching_approved(current['library_id'], number)
+                if matches:
+                    members = self.ctx.db.get_drawing_group(current['id'])
+                    # 会签勾选只对当前 PDF 成员有意义；CAD 成员不能被它会签标记，
+                    # 否则整组角色集合会把 CAD 误算成 countersign 并与在库会签 PDF 冲突。
+                    current_is_pdf = str(current.get('file_format') or '').strip().lower() == 'pdf'
+                    pending_roles = {
+                        role(dict(member, is_countersigned=self.countersign_chk.isChecked())
+                             if member['id'] == current['id'] and current_is_pdf else member)
+                        for member in members
+                    }
+                    if pending_roles.intersection(map(role, matches)):
+                        self._show_guidance('已有同图号、同文件类别的正式版本，请点击「替换已有版本…」。'
+                                            '如果是另一张图纸，请核对并修改图号。', 'warn')
+                        return False
+            except Exception as exc:
+                self._show_guidance('无法核对已有版本：'+friendly_exception(exc), 'error')
+                return False
         # 规则引擎红灯入库防呆门禁：存在严重规则冲突时必须弹出明确二次确认提示，禁止静默直接放行。
         # 已入库图纸改名（图号变更）会同步更新总账模具编号，改名瞬间图号暂不一致（ID-004）
         # 属于正常过渡，不作为红灯阻断；跨图号冲突仍由底层 _check_number_conflict 兜底。
         conflict_approved = False
+        ambiguous_ledger_ok = False
+        checks = []
+        errors = []
         if hasattr(self, 'rule_card') and self.rule_card.has_errors():
             errors = self.rule_card.get_errors() if hasattr(self.rule_card, 'get_errors') else []
             if is_approved:
                 errors = [e for e in errors if e.get('rule_id') != 'ID-004']
             if not is_approved or errors:
                 conflict_list = "\n".join(f"• {e.get('summary', str(e))}" for e in errors) if errors else "检测到严重工程规则冲突"
-                from PySide6.QtWidgets import QMessageBox
-                ret = QMessageBox.warning(
-                    self,
-                    "规则冲突确认",
-                    f"当前图纸存在以下 {len(errors) if errors else 1} 项严重工程规则冲突：\n\n{conflict_list}\n\n是否仍然确认强行入库？",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                if ret != QMessageBox.StandardButton.Yes:
-                    self._show_guidance("已取消入库。请先排除规则冲突或修改材质/图号。", "warn")
-                    return False
-                conflict_approved = True
+                checks.append({
+                    "label": "工程规则冲突",
+                    "severity": "阻断需确认",
+                    "detail": conflict_list,
+                })
+        ambiguous = False
+        if not is_approved and current:
+            from core.rules.engineering_admission_gate import (
+                INCONCLUSIVE as _INCONCLUSIVE,
+                evaluate_gate as _evaluate_gate,
+                is_ambiguous_ledger_problem as _is_ambiguous_ledger_problem,
+            )
+            gate = _evaluate_gate(
+                self.ctx.db, current,
+                new_drawing_no=(self.drawing_no_edit.text().strip().upper()
+                                if getattr(self, "drawing_no_edit", None) else ""),
+                material_override=(self.material_edit.text().strip()
+                                   if getattr(self, "material_edit", None) else ""),
+            )
+            ambiguous = (gate["status"] == _INCONCLUSIVE
+                         and _is_ambiguous_ledger_problem(gate["reason"]))
+            if ambiguous:
+                checks.append({
+                    "label": "总账重号归属",
+                    "severity": "需人工核对",
+                    "detail": "同一图号在总账中存在多条记录。请先在「当前总账」核对截面图和材质，"
+                              "确认本图对应的总账行；本次放行会写入入库日志。",
+                })
+        if checks:
+            from apps.desktop.views.workflow_actions import confirm_verification
+            accepted = confirm_verification(
+                self, "入库前核对清单",
+                f"图号：{self.drawing_no_edit.text().strip().upper() or '(未填写)'}\n"
+                f"以下 {len(checks)} 项需要你确认后才会继续入库：",
+                checks, execute_text="已核对，继续入库",
+            )
+            if not accepted:
+                self._show_guidance("已取消入库。请先完成清单中的核对项。", "warn")
+                return False
+            conflict_approved = bool(errors)
+            ambiguous_ledger_ok = ambiguous
         if is_approved:return self.save_information()
         # Persist the complete draft before admitting; the callback only runs after
         # the existing ledger transaction succeeded and versions were refreshed.
         return self.save_information(refresh_after=False,
-            on_success=lambda result:self.submit_review('confirmed','confirm',auto_advance=True,conflict_approved=conflict_approved))
+            on_success=lambda result:self.submit_review('confirmed','confirm',auto_advance=True,
+                conflict_approved=conflict_approved, ambiguous_ledger_ok=ambiguous_ledger_ok))
 
     def submit_review(
         self,
@@ -3213,8 +3317,13 @@ class ReviewPage(QWidget):
         *,
         auto_advance: bool = True,
         conflict_approved: bool = False,
+        ambiguous_ledger_ok: bool = False,
     ) -> bool:
         """提交审核并在成功时支持连续跳转；失败时保留用户输入并停留当前页给出非阻塞错误提示。"""
+        # 每次提交只保留一套权威状态，先清掉上一次的提示与草稿阶段通知。
+        self._show_guidance('')
+        if hasattr(self.business_panel, "_set_notice"):
+            self.business_panel._set_notice('')
         if self._selection_loading:
             self._show_guidance("当前图纸尚未加载完成，请稍候或刷新重试。", "warn")
             return False
@@ -3223,7 +3332,7 @@ class ReviewPage(QWidget):
         if self._current_review_status in LOCKED_REVIEW_STATUSES:
             msg = f"当前图纸状态为「{STATUS_DISPLAY_MAP.get(self._current_review_status, self._current_review_status)}」，独立校验通过前禁止确认或修改。"
             self._show_guidance(msg, "error")
-            self.status_banner.setText(f"⚠ {msg}")
+            self.status_banner.setText("")
             if new_status == "confirmed":
                 self.ctx.emit_event(
                     "ADMISSION_BLOCKED",
@@ -3247,7 +3356,7 @@ class ReviewPage(QWidget):
             if chosen_void != VOID_STATUS_VALID:
                 msg = "疑似作废/已作废图纸禁止直接确认入正式库，请将处置结论改为「有效」或点击「确认作废」。"
                 self._show_guidance(msg, "error")
-                self.status_banner.setText(f"⚠ {msg}")
+                self.status_banner.setText("")
                 self.ctx.emit_event(
                     "ADMISSION_BLOCKED",
                     msg,
@@ -3264,7 +3373,7 @@ class ReviewPage(QWidget):
         if new_status == "confirmed" and not new_no:
             msg = "保存失败：图号不能为空，请先填写或双击候选图号（当前其余编辑内容已保留）。"
             self._show_guidance(msg, "error")
-            self.status_banner.setText(f"⚠ {msg}")
+            self.status_banner.setText("")
             self.ctx.emit_event(
                 "ADMISSION_BLOCKED",
                 msg,
@@ -3280,8 +3389,43 @@ class ReviewPage(QWidget):
         cur_row = self.drawings_table.currentRow()
         snapshot_before = list(self._drawings_cache)
 
+        ambiguous_ledger_ok = bool(ambiguous_ledger_ok)
         try:
             old_rec = self.ctx.db.get_drawing(cur_id)
+            if new_status == "confirmed" and old_rec and str(old_rec.get("admission_status")) != "approved":
+                from core.rules.engineering_admission_gate import (
+                    INCONCLUSIVE as _INCONCLUSIVE,
+                    evaluate_gate as _evaluate_gate,
+                    is_ambiguous_ledger_problem as _is_ambiguous_ledger_problem,
+                )
+                _gate = _evaluate_gate(
+                    self.ctx.db, old_rec, new_drawing_no=new_no,
+                    material_override=(self.material_edit.text().strip()
+                                       if getattr(self, "material_edit", None) else ""),
+                )
+                if (_gate["status"] == _INCONCLUSIVE
+                        and _is_ambiguous_ledger_problem(_gate["reason"])
+                        and not ambiguous_ledger_ok):
+                    from apps.desktop.views.workflow_actions import confirm_verification
+                    accepted = confirm_verification(
+                        self, "入库前核对清单",
+                        f"图号：{new_no}\n总账重号归属需要人工核对后才会继续入库：",
+                        [{"label": "总账重号归属", "severity": "需人工核对",
+                          "detail": "同一图号在总账中存在多条记录。请先在「当前总账」核对截面图和材质，"
+                                    "确认本图对应的总账行；本次放行会写入入库日志。"}],
+                        execute_text="已核对，继续入库",
+                    )
+                    if not accepted:
+                        msg = "总账重号归属未确认，已停止入库。请在「当前总账」页核对后重试。"
+                        self._show_guidance(msg, "warn")
+                        self.status_banner.setText("")
+                        self.ctx.emit_event(
+                            "ADMISSION_BLOCKED", msg, level="WARN",
+                            extra={"reason": "ambiguous_ledger_not_confirmed",
+                                   "drawing_id": cur_id, "drawing_no": new_no},
+                        )
+                        return False
+                    ambiguous_ledger_ok = True
             if new_status == "confirmed":
                 is_pdf = bool(
                     old_rec and str(old_rec.get("file_format") or "").strip().lower() == "pdf"
@@ -3306,6 +3450,7 @@ class ReviewPage(QWidget):
                 # 已入库图纸的编辑（modify_no）不在此记录工程决定，保持与底层门禁豁免一致。
                 if conflict_approved and (not old_rec or str(old_rec.get("admission_status")) != "approved"):
                     from core.rules.engineering_admission_gate import (
+                        INCONCLUSIVE as _INCONCLUSIVE,
                         REVIEW_REQUIRED as _REVIEW_REQUIRED,
                         evaluate_gate as _evaluate_gate,
                         record_conflict_decision as _record_conflict_decision,
@@ -3314,7 +3459,12 @@ class ReviewPage(QWidget):
                         self.ctx.db, old_rec, new_drawing_no=new_no,
                         material_override=self.material_edit.text().strip(),
                     )
-                    if _gate["status"] == _REVIEW_REQUIRED:
+                    _ambiguous_with_errors = (
+                        _gate["status"] == _INCONCLUSIVE
+                        and _gate.get("ledger_ambiguous")
+                        and _gate.get("drawing_only_status") == _REVIEW_REQUIRED
+                    )
+                    if _gate["status"] == _REVIEW_REQUIRED or _ambiguous_with_errors:
                         import getpass as _getpass
                         _record_conflict_decision(
                             self.ctx.db, cur_id,
@@ -3335,10 +3485,14 @@ class ReviewPage(QWidget):
                     is_countersigned=(self.countersign_chk.isChecked() if is_pdf else None),
                     allow_restore_valid=(cur_v != VOID_STATUS_VALID and chosen_void == VOID_STATUS_VALID),
                     action=eff_action,
-                    comment=self.comment_edit.text().strip(),
+                    comment=(
+                        (self.comment_edit.text().strip() + "；" if self.comment_edit.text().strip() else "")
+                        + "人工核对总账重号归属后放行"
+                    ) if ambiguous_ledger_ok else self.comment_edit.text().strip(),
                     expected_version=self._current_drawing_version,
                     expected_group_versions=self._current_group_versions,
                     allow_cross_volume=True,
+                    allow_ambiguous_ledger=ambiguous_ledger_ok,
                 )
             else:
                 eff_action = (
@@ -3359,16 +3513,20 @@ class ReviewPage(QWidget):
             from core.admission_batch import describe_failure
             reason = (
                 describe_failure(exc)
-                if isinstance(exc, ValueError) and any("\u4e00" <= ch <= "\u9fff" for ch in str(exc or ""))
+                if isinstance(exc, (ValueError, PermissionError)) and getattr(exc, 'errno', None) is None
+                and any("\u4e00" <= ch <= "\u9fff" for ch in str(exc or ""))
                 else friendly_exception(exc)
             )
-            msg = f"保存失败（已保留当前输入，未发生跳转）：{reason}"
+            plain_msg = f"保存失败（已保留当前输入，未发生跳转）：{reason}"
+            msg = explain_failure(
+                reason, next_step="当前输入已保留且未跳转；按上述原因处理后重试。"
+            )
             self._show_guidance(msg, "error")
-            self.status_banner.setText(f"⚠ {msg}")
+            self.status_banner.setText("")  # 权威状态只在 guidance_banner 显示一次
             if new_status == "confirmed":
                 self.ctx.emit_event(
                     "ADMISSION_BLOCKED",
-                    msg,
+                    plain_msg,
                     level="ERROR",
                     extra={
                         "reason": "admission_exception",
@@ -3535,7 +3693,7 @@ class ReviewPage(QWidget):
         self.link_group_btn.setToolTip("至少勾选两个文件，核对图号和文件角色后关联" if len(selected)<2 else "关联后审核及作废操作将处理整组")
 
     def _on_ledger_hint_clicked(self, _link: str) -> None:
-        """点击入库前置引导：跳转到导入页的「导入历史图库」。"""
+        """点击入库前置引导：跳转到导入页的「导入当前图库」。"""
         if self.on_goto_ledger is not None:
             self.on_goto_ledger()
 

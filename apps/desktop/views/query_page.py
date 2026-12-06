@@ -1,6 +1,6 @@
 """统一图纸查询工作区（QueryPage）。
 
-合并原「图库列表与管理（按图号关联/单件检索）」与「Excel 历史总账只读查询」：
+合并原「图库列表与管理（按图号关联/单件检索）」与「Excel 当前总账只读查询」：
 1. 左侧（~60%）：统一搜索/筛选 + 简洁列表（图号/名称/材质/审核与有效状态/CAD·PDF·会签关联情况），可选轻量卡片视图切换
 2. 右侧（~40%）：默认仅显示已提取的 Excel 截面图或已有静态缓存预览图（选中行绝不启动 AutoCAD），
    完整展示材质冲突来源、Excel 原始字段、关联文件（主动点击 CAD 时优先找已有预览缓存，否则走受支持查看方式）及「前往审核」定位联动。
@@ -26,7 +26,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QInputDialog,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -132,6 +131,28 @@ def _entry_official_paths(entry):
             if raw:
                 paths.add(ntpath.normcase(ntpath.normpath(raw)))
     return paths
+
+
+def _merge_file_types(*values) -> str:
+    """合并图库记录与总账行的文件类别，避免替换后只剩被替换的那一种。
+
+    输出口径与总账「图纸类别」列一致（cad / pdf / 会签版），不要出现 dwg，
+    否则同一个图组在查询页和当前总账里会显示成两套叫法。
+    """
+    roles = set()
+    for value in values:
+        for token in re.split(r"[+/,，、;；\s]+", str(value or "").lower().strip()):
+            if not token:
+                continue
+            if token in {"dwg", "dxf", "cad"}:
+                roles.add("cad")
+            elif token == "pdf":
+                roles.add("pdf")
+            elif "会签" in token or token == "countersign":
+                roles.add("countersign")
+    return "+".join(label for role, label in
+                    (("cad", "cad"), ("pdf", "pdf"), ("countersign", "会签版")) if role in roles)
+
 
 
 def _has_conflicting_ledger_binding(entry, workbook, sheet, row, norm_no):
@@ -534,7 +555,7 @@ class _VoidRecordsDialog(QDialog):
 
 
 class QueryPage(QWidget):
-    """融合图库检索与历史总账查询的工程图纸统一查询工作区。"""
+    """融合图库检索与当前总账查询的工程图纸统一查询工作区。"""
 
     def __init__(
         self,
@@ -605,7 +626,7 @@ class QueryPage(QWidget):
         title = QLabel("图纸查询")
         title.setObjectName("PageTitle")
         sub = QLabel(
-            "仅检索已人工审核正式入库的有效图纸与历史总账只读索引；未审核、失败与作废图纸不混入主列表（点击不启动 AutoCAD）"
+            "仅检索已人工审核正式入库的有效图纸与当前总账只读索引；未审核、失败与作废图纸不混入主列表（点击不启动 AutoCAD）"
         )
         sub.setObjectName("MutedText")
         t_box.addWidget(title)
@@ -1004,7 +1025,7 @@ class QueryPage(QWidget):
         if self._active_batch_run_id:
             self.batch_banner_lbl.setText("当前正在查看最近一次导入批次的图纸结果")
         elif self._source_scope == "ledger":
-            self.batch_banner_lbl.setText("正在查看历史总账")
+            self.batch_banner_lbl.setText("正在查看当前总账")
         elif self._source_scope == "library":
             self.batch_banner_lbl.setText("正在查看正式图库")
         else:
@@ -1253,7 +1274,7 @@ class QueryPage(QWidget):
 
         if request['batch']:
             lib_rows_all = [row for row in lib_rows_all if row['agent_run_id'] == request['batch']]
-        # 建立 图号 -> 正式/关联 drawings 映射，方便历史总账条目直达审核
+        # 建立 图号 -> 正式/关联 drawings 映射，方便当前总账条目直达审核
         by_dno_drawings: Dict[str, List[Dict[str, Any]]] = {}
         for dr in all_official:
             dn = str(dr.get("drawing_no") or "").strip().upper()
@@ -1458,7 +1479,7 @@ class QueryPage(QWidget):
                         }
                     )
 
-        # 2. 加载历史总账只读记录（非批次聚焦时显示）
+        # 2. 加载当前总账只读记录（非批次聚焦时显示）
         if not request['batch'] and src_scope in ("all", "ledger") and request['latest_id'] is not None:
             bound_entries = {}
             path_to_entries: Dict[str, List[Dict[str, Any]]] = {}
@@ -1550,6 +1571,11 @@ class QueryPage(QWidget):
                             "sheet_name": rec["sheet_name"], "row_index": rec["row_index"],
                         }
                         target_entry["status_text"] += " · 总账已匹配"
+                        merged_types = _merge_file_types(
+                            target_entry.get("type_display"), rec.get("matched_file_types")
+                        )
+                        if merged_types:
+                            target_entry["type_display"] = merged_types
                         continue
 
                 tags: List[str] = [f"总账{match_st}"]
@@ -1581,7 +1607,7 @@ class QueryPage(QWidget):
                         ),
                         "type_display": str(rec.get("matched_file_types") or "-"),
                         "preview_image_path": str(rec.get("section_image_path") or ""),
-                        "preview_source_note": "Excel 历史总账提取截面图（只读）",
+                        "preview_source_note": "Excel 当前总账提取截面图（只读）",
                         "target_review_drawing_id": review_id,
                         "record": rec,
                     }
@@ -1707,7 +1733,7 @@ class QueryPage(QWidget):
         self._selected_entry = None
         self._current_preview_img_path = ""
         self.detail_title_lbl.setText("暂无匹配的图纸记录")
-        self.detail_sub_lbl.setText("请调整搜索词或筛选条件，或前往「图纸导入」添加图纸 / 更新历史总账")
+        self.detail_sub_lbl.setText("请调整搜索词或筛选条件，或前往「图纸导入」添加图纸 / 更新当前总账")
         self.detail_mat_lbl.setText("材质：-")
         self.detail_alert_lbl.setVisible(False)
         self.goto_review_btn.setVisible(False)
@@ -1804,7 +1830,7 @@ class QueryPage(QWidget):
                 f"{det.get('raw_drawing_no') or '-'}  —  {det.get('drawing_title') or det.get('profile_type') or '未命名'}"
             )
             self.detail_sub_lbl.setText(
-                f"来源：历史总账（工作表 {det.get('sheet_name') or '-'} · 第 {det.get('row_index') or '-'} 行） | "
+                f"来源：当前总账（工作表 {det.get('sheet_name') or '-'} · 第 {det.get('row_index') or '-'} 行） | "
                 f"状态：{ent['status_text']}"
             )
             self.detail_mat_lbl.setText(f"总账记录材质：{det.get('material') or '(未填)'}")
@@ -1825,7 +1851,7 @@ class QueryPage(QWidget):
             self.preview_title_lbl.setText("Excel 截面图预览 (默认只读静态图)")
             self._set_preview_image(
                 str(det.get("section_image_path") or ""),
-                str(det.get("image_note") or "Excel 历史总账提取的截面图片"),
+                str(det.get("image_note") or "Excel 当前总账提取的截面图片"),
             )
 
             links = det.get("links") or []
@@ -2136,7 +2162,7 @@ class QueryPage(QWidget):
             QMessageBox.information(
                 self,
                 "尚未关联总账 Excel",
-                "请先在「图纸导入」或「数据回填 / 历史总账」中选中历史总账 Excel，系统将自动在总账同目录生成「型材图库查询.html」与 _同步工具。",
+                "请先在「图纸导入」或「数据回填 / 当前总账」中选中当前总账 Excel，系统将自动在总账同目录生成「型材图库查询.html」与 _同步工具。",
             )
             return False, "未配置总账 Excel"
         self.action_feedback_lbl.setText(
@@ -2249,7 +2275,9 @@ class QueryPage(QWidget):
         dialog.setWindowTitle("清理失效项" if scan else "作废 / 移出图库")
         layout = QVBoxLayout(dialog)
         summary = QLabel(f"{len(result['groups'])} 组可处理 · {len(result['blocked'])} 组需核对\n"
-                         "退库后可在「作废记录」中查看。已核实缺失的文件或总账行会跳过。")
+                         "退库后可在「作废记录」中查看。已核实缺失的文件或总账行会跳过。\n"
+                         "注意：勾选「退库并清除」后，点击下方红色按钮会立即清除记录与独有文件；"
+                         "操作前已生成备份，可在「作废记录」中追溯。")
         summary.setWordWrap(True)
         layout.addWidget(summary)
         listing = QListWidget(dialog)
@@ -2271,7 +2299,7 @@ class QueryPage(QWidget):
         for reason in result['blocked']:
             item = QListWidgetItem("需核对 · " + reason, listing)
             item.setFlags(Qt.ItemIsEnabled)
-        clear = QCheckBox("同时清除系统记录及独有缓存，以便重新导入（保留备份）")
+        clear = QCheckBox("同时清除系统记录、总账原件及独有缓存，以便重新导入（保留备份）")
         layout.addWidget(clear)
         buttons = QDialogButtonBox(dialog)
         execute = buttons.addButton("确认退库", QDialogButtonBox.AcceptRole)
@@ -2282,16 +2310,19 @@ class QueryPage(QWidget):
         buttons.rejected.connect(dialog.reject)
         checked = lambda: [group for item, group in items if item.checkState() == Qt.Checked]
         def update():
-            execute.setEnabled(bool(checked()))
-            execute.setText("退库并清除" if clear.isChecked() else "确认退库")
+            selected = checked()
+            count = sum(len(group['versions']) for group in selected)
+            execute.setEnabled(bool(selected))
+            execute.setText(f"退库并清除（{count} 份）" if clear.isChecked() else f"确认退库（{count} 份）")
+            execute.setToolTip(
+                "立即执行，已生成备份，可在作废记录中追溯" if clear.isChecked()
+                else "只退库，不清除系统记录与独有文件"
+            )
             execute.setObjectName("DangerButton" if clear.isChecked() else "")
             execute.style().unpolish(execute)
             execute.style().polish(execute)
         def confirm():
-            if clear.isChecked() and sum(len(group['versions']) for group in checked()) > 3:
-                text, accepted = QInputDialog.getText(dialog, "确认清除", "请输入「确认删除」继续：")
-                if not accepted or text != "确认删除":
-                    return
+            # 清单勾选 + 红色按钮本身就是一次明确确认，不再要求手输「确认删除」。
             dialog.accept()
         clear.setEnabled(bool(items))
         listing.itemChanged.connect(update)

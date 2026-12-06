@@ -97,11 +97,16 @@ class PdfSplitter:
             page = doc[page_idx]
             page_no = page_idx + 1
             page_rect = page.rect
-            try:
-                plumber = pdfplumber.open(str(src))
-            except Exception:
-                plumber = None
-            words_blocks = self._extract_vector_text_items(page, plumber, page_idx)
+            # 先走零成本的 PyMuPDF 文本抽取；只有确实抽不到文字时才打开
+            # pdfplumber 整本 PDF 做兜底，避免每个 worker 都重复解析整本文件。
+            words_blocks = self._extract_vector_text_items(page, None, page_idx)
+            if not words_blocks:
+                try:
+                    plumber = pdfplumber.open(str(src))
+                except Exception:
+                    plumber = None
+                if plumber is not None:
+                    words_blocks = self._extract_vector_text_items(page, plumber, page_idx)
             full_text = "\n".join(w["text"] for w in words_blocks)
             has_images = len(page.get_images(full=False)) > 0
             raster_backed = any(
@@ -114,7 +119,9 @@ class PdfSplitter:
             uncertain_boundary = uncertain_vec
             page_img: Optional[Image.Image] = None
             page_arr: Optional[np.ndarray] = None
-            if is_scanned or has_images or not frames:
+            # 仅扫描件（或找不到图框）才需要整页栅格化；普通矢量页即使嵌了
+            # 小图片也不再无条件渲染 150 DPI，标题栏 OCR 会按需渲染局部。
+            if is_scanned or not frames:
                 if is_scanned or has_images:
                     page_img = render_pdf_page_image(page, dpi=150)
                     page_arr = np.array(page_img)
@@ -229,8 +236,19 @@ class PdfSplitter:
         *,
         ai_provider: Optional[AIProvider] = None,
         task_id: Optional[str] = None,
+        progress_cb: Optional[Any] = None,
     ) -> Tuple[List[SplitDrawingUnit], List[Dict[str, Any]]]:
         src = Path(src_path).resolve()
+
+        def report(pct: int, text: str) -> None:
+            # 进度回调只做展示，不能影响拆分结果。
+            if progress_cb is None:
+                return
+            try:
+                progress_cb(int(pct), str(text))
+            except Exception:
+                pass
+
         out_root = Path(staging_dir)
         raw_out_dir = out_root / "raw_units"
         thumb_dir = out_root / "thumbnails"
@@ -260,13 +278,8 @@ class PdfSplitter:
                 )
             ], filtered
 
-        # 尝试打开 pdfplumber 辅助提取精确文本块（失败时不中断，回退 PyMuPDF）
-        plumber_doc = None
-        try:
-            plumber_doc = pdfplumber.open(str(src))
-        except Exception:
-            plumber_doc = None
-
+        # pdfplumber 只在单页 PyMuPDF 提取不到文本时按需打开；
+        # 旧实现在这里再开一次整本 PDF，却没有传给任何 worker，纯属重复解析。
         fn_cand = extract_candidate_from_filename(src)
         page_plans: List[Dict[str, Any]] = []
 
@@ -293,6 +306,7 @@ class PdfSplitter:
             effective_hint = _hint_of(first_plans)
             page_plans.extend(first_plans)
             filtered.extend(first_filtered)
+            report(60 // max(1, page_count), f"PDF 第 1/{page_count} 页识别完成")
 
             pending_idx = list(range(1, page_count))
             results: Dict[int, Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]] = {}
@@ -332,13 +346,18 @@ class PdfSplitter:
                     effective_hint = new_hint
                 page_plans.extend(plans_i)
                 filtered.extend(filtered_i)
+                report(60 * (i + 1) // max(1, page_count),
+                       f"PDF 第 {i + 1}/{page_count} 页识别完成")
 
+            report(60, f"PDF 第 {page_count}/{page_count} 页识别完成，正在归并图纸")
             # 4. 多页连续图纸智能归并
             grouped_plans = self._group_multipage_plans(page_plans)
 
             # 5. 生成最终矢量/合并 PDF 文件与缩略图
             units: List[SplitDrawingUnit] = []
-            for grp in grouped_plans:
+            for out_idx, grp in enumerate(grouped_plans, start=1):
+                report(65 + 35 * out_idx // max(1, len(grouped_plans)),
+                       f"正在导出第 {out_idx}/{len(grouped_plans)} 张图纸")
                 unit = self._materialize_group(
                     src_doc=src_doc,
                     src=src,
@@ -352,8 +371,6 @@ class PdfSplitter:
                 units.append(unit)
             return units, filtered
         finally:
-            if plumber_doc is not None:
-                plumber_doc.close()
             src_doc.close()
 
     def _extract_vector_text_items(

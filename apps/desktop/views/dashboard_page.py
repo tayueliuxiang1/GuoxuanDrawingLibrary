@@ -79,7 +79,7 @@ class DashboardPage(QWidget):
         hero_title = QLabel("工作首页")
         hero_title.setObjectName("HeroTitle")
         self.welcome_label = QLabel(
-            "欢迎使用国轩图库管理系统 — 快速检索历史总账与已归档工程图纸，或开始新的导入与审核工作。"
+            "欢迎使用国轩图库管理系统 — 快速检索当前总账与已归档工程图纸，或开始新的导入与审核工作。"
         )
         self.welcome_label.setObjectName("MutedText")
         title_box.addWidget(hero_title)
@@ -199,7 +199,7 @@ class DashboardPage(QWidget):
         self.latest_task_lbl.setStyleSheet("font-size: 14px; font-weight: 600; color: #0F172A;")
         self.latest_task_lbl.setWordWrap(True)
         self.latest_task_lbl.setMinimumHeight(24)
-        self.latest_task_sub_lbl = QLabel("可前往「图纸导入」添加图纸或更新历史图库索引")
+        self.latest_task_sub_lbl = QLabel("可前往「图纸导入」添加图纸或更新当前图库索引")
         self.latest_task_sub_lbl.setObjectName("MutedText")
         self.latest_task_sub_lbl.setWordWrap(True)
         self.latest_task_sub_lbl.setMinimumHeight(48)
@@ -351,7 +351,7 @@ class DashboardPage(QWidget):
         ledger_cnt = int(latest_ledger.get("total_records") or 0) if latest_ledger else 0
         self.welcome_label.setText(
             f"当前工作图库：{lib_name}  |  已入库图纸 {drawings_cnt} 份"
-            + (f"  |  历史总账索引 {ledger_cnt} 条" if ledger_cnt else "")
+            + (f"  |  当前总账索引 {ledger_cnt} 条" if ledger_cnt else "")
         )
 
         pending_reviews = int(stats.get("pending_reviews_count") or 0)
@@ -398,7 +398,7 @@ class DashboardPage(QWidget):
 
         if latest_ledger and ledger_ts >= task_ts:
             self.latest_task_lbl.setText(
-                f"历史图库只读索引：{latest_ledger.get('total_records', 0)} 条总账（已匹配 {latest_ledger.get('matched_records', 0)}）"
+                f"当前图库只读索引：{latest_ledger.get('total_records', 0)} 条总账（已匹配 {latest_ledger.get('matched_records', 0)}）"
             )
             self.latest_task_sub_lbl.setText(
                 f"更新时间：{ledger_ts[:19].replace('T', ' ')}\n"
@@ -421,7 +421,7 @@ class DashboardPage(QWidget):
             self.latest_task_sub_lbl.setText(f"更新时间：{ts_disp}\n{sub_line}")
         else:
             self.latest_task_lbl.setText("暂无近期导入或处理记录")
-            self.latest_task_sub_lbl.setText("可前往「图纸导入」添加图纸进行自动拆分，或只读更新历史图库索引")
+            self.latest_task_sub_lbl.setText("可前往「图纸导入」添加图纸进行自动拆分，或只读更新当前图库索引")
 
         # 真实异常提醒列表（无空洞占位文案）
         self.alerts_list.clear()
@@ -452,7 +452,7 @@ class DashboardPage(QWidget):
             unm = int(latest_ledger.get("unmatched_records") or 0)
             if mc > 0 or dup > 0 or unm > 0:
                 it = QListWidgetItem(
-                    f"[历史总账] 存在材质冲突 {mc} 条、重号 {dup} 条、未找到图纸 {unm} 条（双击前往图纸查询）"
+                    f"[当前总账] 存在材质冲突 {mc} 条、重号 {dup} 条、未找到图纸 {unm} 条（双击前往图纸查询）"
                 )
                 it.setData(Qt.UserRole, "query")
                 self.alerts_list.addItem(it)

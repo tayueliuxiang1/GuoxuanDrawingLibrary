@@ -102,7 +102,9 @@ def test_void_approved_drawing_still_blocks_missing_official_or_pending_path(tmp
         svc.execute("void", did, official=official_b, pending=pending)
 
     # 若 official_file_path 指向原始工程总图，仍必须由安全门禁拦截。
+    # 现行实现由受保护只读路径门禁拦截（文案为「禁止对受保护只读路径执行 …」），
+    # 与早期的「禁止移动原始工程总图」等价，这里两种文案都接受。
     with db.connect() as conn:
         conn.execute("UPDATE drawings SET official_file_path=? WHERE id=?", (str(src_master), did))
-    with pytest.raises(PermissionError, match="禁止移动原始工程总图"):
+    with pytest.raises(PermissionError, match="禁止移动原始工程总图|受保护只读路径"):
         svc.execute("void", did, official=official_b, pending=pending)

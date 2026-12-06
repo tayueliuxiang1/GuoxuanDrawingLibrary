@@ -8,7 +8,7 @@ import uuid
 
 from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QMessageBox, QPlainTextEdit, QVBoxLayout
 from PySide6.QtCore import Qt
-from core.admission import AdmissionService, filename_key, metadata
+from core.admission import AdmissionService, check_admission_directory, filename_key, metadata
 from core.admission_batch import describe_failure
 from core.database import LOCKED_REVIEW_STATUSES
 from core.hashing import sha256_file
@@ -84,6 +84,23 @@ def _show_action_list(parent, title, summary, details, *, execute_text=None, det
     return dialog.exec() == QDialog.Accepted
 
 
+def confirm_verification(parent, title, summary, checks, *, execute_text='已核对，继续入库'):
+    """统一的入库前核对清单：把规则冲突、总账重号等待确认项放在同一张清单里。"""
+    lines = []
+    for index, item in enumerate(checks or [], start=1):
+        label = str(item.get('label') or f'核对项 {index}')
+        detail = str(item.get('detail') or '').strip()
+        severity = str(item.get('severity') or '需核对')
+        lines.append(f'[{severity}] {label}')
+        if detail:
+            lines.append(detail)
+        lines.append('')
+    return _show_action_list(
+        parent, title, summary, '\n'.join(lines).strip(),
+        execute_text=execute_text, details_label='展开核对明细',
+    )
+
+
 def confirm_action(parent,title,summary,details='',execute_text='确认执行', *, details_label=None):
     if details:
         return _show_action_list(parent, title, summary, details, execute_text=execute_text, details_label=details_label)
@@ -103,12 +120,14 @@ def admission_check(ctx, ids, *, only_auto=False):
     """不提交、不移动、不启动 CAD；后端执行时仍进行完整检查。"""
     result={'checks':[],'ready':[],'blocked':[],'groups':[],'versions':{},'library_id':ctx.active_library_id}
     reason=ledger_reason(ctx)
-    result['checks'].append('历史总账：'+(reason or '已导入 XLS，文件存在'))
+    result['checks'].append('当前总账：'+(reason or '已导入 XLS，文件存在'))
     sheets=None
+    imported = None
     if not reason:
         try:
+            imported = ctx.db.get_latest_ledger_import()
             from modules.ledger_admission import snapshot
-            sheets=snapshot(Path(ctx.db.get_latest_ledger_import()['workbook_path']))[0]
+            sheets=snapshot(Path(imported['workbook_path']))[0]
         except Exception as exc:reason='总账暂时无法读取：'+friendly_exception(exc)
     service=AdmissionService(ctx.db,ctx.safety_guard);seen=set()
     occupied={p.name.rstrip(' .').casefold() for p in ctx.official_library_dir.iterdir()} if ctx.official_library_dir.is_dir() else set()
@@ -120,6 +139,7 @@ def admission_check(ctx, ids, *, only_auto=False):
             number=str(rows[0]['drawing_no'] or '').strip().upper()
             service._roles(rows)
             if reason:raise ValueError(reason)
+            check_admission_directory(ctx.official_library_dir, imported, ctx.active_library_id)
             filename_key(number)
             roles=[];destinations=[]
             for row in rows:
@@ -190,7 +210,7 @@ def confirm_admission(ctx,parent,ids,*,only_auto=False,preview_only=False):
         summary = [f'{len(groups) + len(blocked)} 组图纸 · 通过组共 {file_count} 份文件']
     summary.append(f'{len(groups)} 组通过预检 · {len(blocked)} 组阻断')
     if groups:
-        summary.append('入库时同步 Excel 总账')
+        summary.append('入库时同步 Excel 总账：同图号更新原行，新图号追加')
     if blocked:
         summary.extend(['', '需要处理', *blocked[:3]])
         if len(blocked) > 3:

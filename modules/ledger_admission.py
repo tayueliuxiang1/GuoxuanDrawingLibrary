@@ -12,7 +12,17 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
 
+from core.com_teardown import (
+    release_com_app,
+    safe_gc_collect as _safe_gc_collect,
+    safe_uninitialize,
+)
 from core.hashing import sha256_file
+from modules.ledger_linker import (
+    _read_ole2_streams,
+    compare_embedded_picture_manifests,
+    embedded_picture_manifest,
+)
 
 HEADERS = ["序号", "项目号", "模具编号", "材质", "截面图", "总宽（MM）", "总高（MM）",
            "型材定尺MM", "型材物料编码", "图纸类别cad/pdf/会签版", "模具是否可以正常使用",
@@ -184,7 +194,6 @@ def apply_draft_fields(values, fields, explicit_fields=()):
 def snapshot(path):
     """不通过 Office 读回缓存值及 WPS 私有图片流，防止重算破坏。"""
     import xlrd
-    from modules.ledger_linker import _read_ole2_streams
     book = xlrd.open_workbook(str(path), formatting_info=True)
     try:
         sheets = []
@@ -206,14 +215,15 @@ def snapshot(path):
         book.release_resources()
 
 
-def classify_stream_change(before_streams, after_streams, picture_touched):
+def classify_stream_change(before_streams, after_streams, picture_touched, picture_manifest_diff=None):
     """判定总账私有图片流（ETCellImageData/ETExtData）的变化能否接受。
 
     返回 (是否放行, 差异)。规则：
-      * 没变化 → 放行；
-      * 原有流消失 → 拒绝，那才是真的丢了 WPS 内嵌图；
-      * 本次没动过任何图片却出现流变化 → 拒绝，与插图无关的变化不应发生；
-      * 其余（插图后新增/改写私有流）→ 放行，并把差异交给调用方记进回执。
+      * 流没变化 → 放行；
+      * 原有流消失 → 拒绝，这通常是真的丢了 WPS 内嵌图；
+      * WPS 重写字节但真实图片清单（锚点 + 内容 SHA-256）不变 → 放行并留痕；
+      * 本次插图/删图导致新增或改写私有流 → 放行并留痕；
+      * 真实图片清单发生未说明的增删 → 拒绝。
     """
     if before_streams == after_streams:
         return True, {}
@@ -224,10 +234,54 @@ def classify_stream_change(before_streams, after_streams, picture_touched):
     detail = ("旧 " + ("、".join(f"{k}={len(before_streams[k])}B" for k in sorted(before_streams)) or "无")
               + "；新 " + ("、".join(f"{k}={len(after_streams[k])}B" for k in sorted(after_streams)) or "无"))
     diff = {"lost": lost, "added": added, "rewritten": rewritten, "detail": detail}
-    if lost or not picture_touched:
+    if lost:
         return False, diff
-    diff.pop("lost")
-    return True, diff
+    manifest_same = bool(picture_manifest_diff and picture_manifest_diff.get("same"))
+    if picture_touched or manifest_same:
+        if picture_manifest_diff:
+            diff["picture_manifest"] = picture_manifest_diff
+        return True, diff
+    return False, diff
+
+
+def _cell_business_value(cell):
+    """把保存前后的单元格归一到业务值，忽略 WPS 的空白/数字/样式规范化。"""
+    if cell is None:
+        return (0, None)
+    ctype, value = cell[0], cell[1]
+    if ctype == 6 or value is None or value == "":
+        return (0, None)
+    if isinstance(value, bool):
+        return (3, bool(value))
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and value.is_integer():
+            return (2, int(value))
+        return (2, float(value))
+    if isinstance(value, str):
+        text = value.strip()
+        # WPS 每次保存都会重写 =DISPIMG 的内部图片 ID；图片内容是否变化由
+        # embedded_picture_manifest 按锚点 + 内容摘要独立判定，这里只归一公式形态。
+        if text.upper().startswith("=DISPIMG("):
+            return (1, "=DISPIMG(...)")
+        # 图号/料号里的前导零有意义（"001" != 1），字符串不参与数值归一化。
+        return (1, text)
+    return (ctype, value)
+
+
+def _cell_business_equal(before, after) -> bool:
+    return _cell_business_value(before) == _cell_business_value(after)
+
+
+def _cell_change_allowed_for_guard(column, before, after) -> bool:
+    """总账保存前后单元格变化是否可放行。
+
+    第 5 列是截面图列：WPS/Excel 保存后会把 =DISPIMG 公式读回数字缓存值，
+    这里不把公式形态变化当业务改动；图片是否真的变化由
+    embedded_picture_manifest（锚点 + 内容 SHA-256）独立校验。
+    """
+    if column == 4:
+        return True
+    return _cell_business_equal(before, after)
 
 
 def next_append_row(cells, header, merges=()):
@@ -313,6 +367,10 @@ def replacement_values(sheets, values, *, custom_mapping=None):
     # 替换不会移除其他类别；类别最终根据保留及新增的关联文件计算。
     merged[9] = values[9]
     return merged, {'edit_sheet':name,'edit_row':index+1,'edit_columns':{3,5,6,9}}, old, missing
+
+
+# 释放失败的 COM 代理统一由 core.com_teardown 收尾：只装 WPS 的机器在 Quit 后
+# 代理会立即断开，释放最后一个引用会抛 0x80010108，进而把已成功的写回判成失败。
 
 
 def _start_excel_application():
@@ -405,6 +463,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
     """只编辑调用者提供的事务副本；缺少 Excel 或保真失败即报错。"""
     import pythoncom
     before, streams = snapshot(path)
+    before_picture_manifest = embedded_picture_manifest(path)
     supplement_values = None
     if supplement and edit_row is None:
         values, edits = supplement_existing(before, values, custom_mapping=custom_mapping)
@@ -589,8 +648,9 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                 current = book.Worksheets(oldname).Range(
                     book.Worksheets(oldname).Cells(start_row, start_col),
                     book.Worksheets(oldname).Cells(start_row+rows-1, start_col+cols-1)).Formula
-                if any(value != current[r][c] for r, row in enumerate(previous) for c, value in enumerate(row)
-                           if not (oldname == name and start_row+r == next_row and start_col+c-1 in columns)):
+                if any(not _cell_change_allowed_for_guard(start_col+c-1, (1, value), (1, current[r][c]))
+                       for r, row in enumerate(previous) for c, value in enumerate(row)
+                       if not (oldname == name and start_row+r == next_row and start_col+c-1 in columns)):
                     raise ValueError("总账历史公式变化，禁止写回")
         sheet = None
         book.Close(SaveChanges=False)
@@ -610,16 +670,14 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
             except Exception:
                 pass
             scratch = None
-        gc.collect()
+        _safe_gc_collect()
         if app is not None:
-            try:
-                app.Quit()
-            except Exception:
-                pass
-            app = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+            release_com_app(app)
+        _safe_gc_collect()
+        safe_uninitialize(pythoncom)
     after, after_streams = snapshot(path)
+    after_picture_manifest = embedded_picture_manifest(path)
+    picture_manifest_diff = compare_embedded_picture_manifests(before_picture_manifest, after_picture_manifest)
     sheet_before = [s[0] for s in before]
     sheet_after = [s[0] for s in after]
     if sheet_before != sheet_after:
@@ -629,19 +687,34 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         # 现场证据（2026-11-30，测试机只装 WPS、无 Excel）：向一张本来没有图片的总账插入
         # 第一张截面图后，WPS 会新建/改写自己的私有图片流，键值对随之变化。本闸门初衷是
         # 拦"旧图片被抹掉"，新增流并不是数据丢失；原有流消失或本次没动过图片才拒绝。
-        allowed, diff = classify_stream_change(streams, after_streams, bool(image_name or replace_section))
+        allowed, diff = classify_stream_change(
+            streams, after_streams, bool(image_name or replace_section),
+            picture_manifest_diff=picture_manifest_diff)
         if not allowed:
-            raise ValueError(f"总账私有图片流变化，禁止写回（{diff['detail']}）")
+            extra = ''
+            if picture_manifest_diff and not picture_manifest_diff['same']:
+                extra = (f"；真实图片缺失 {picture_manifest_diff['missing']}"
+                         f"，新增 {picture_manifest_diff['added']}")
+            raise ValueError(f"总账私有图片流变化，禁止写回（{diff['detail']}{extra}）")
         picture_stream_change = diff
+    cell_problems = []
     for (oldname, oldcells, merges), (_, newcells, newmerges) in zip(before, after):
-        if merges != newmerges or any(
-            newcells.get(k) != v for k, v in oldcells.items()
-            if not (oldname == name and k[0]+1 == next_row and (
-                (edit_row is not None and k[1] in columns)
-                or (edit_row is None and k[1] < len(HEADERS) and v[0] in (0, 6))
-            ))
-        ):
-            raise ValueError("总账旧单元格内容变化，禁止写回")
+        if {tuple(item) for item in merges} != {tuple(item) for item in newmerges}:
+            cell_problems.append(f"{oldname}: 合并单元格区域变化")
+        for key, value in oldcells.items():
+            if (oldname == name and key[0] + 1 == next_row and (
+                    (edit_row is not None and key[1] in columns)
+                    or (edit_row is None and key[1] < len(HEADERS) and value[0] in (0, 6)))):
+                continue  # 本次允许改写的目标行
+            actual = newcells.get(key)
+            if not _cell_change_allowed_for_guard(key[1], value, actual):
+                cell_problems.append(
+                    f"{oldname}!R{key[0]+1}C{key[1]+1}: "
+                    f"{value[1]!r} → {actual[1] if actual else None!r}")
+    if cell_problems:
+        preview = "；".join(cell_problems[:8])
+        more = f"；另有 {len(cell_problems)-8} 项" if len(cell_problems) > 8 else ""
+        raise ValueError(f"总账旧单元格内容变化，禁止写回（{preview}{more}）")
     actual = next(c for n, c, _ in after if n == name)
     for c, value in enumerate(values):
         if c in columns and value not in (None, "") and actual.get((next_row-1, c), (0, None))[1] != value:
@@ -657,8 +730,10 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         # 保存后 Excel 把图重新锚到了别的行，已按坐标纠回目标单元格。
         receipt['section_anchor_corrected'] = True
     if picture_stream_change:
-        # WPS 在插图后改写私有流属正常，但必须留痕：事后能判断它有没有吞掉旧的内嵌图。
+        # WPS 保存时重写私有流属正常，但必须留痕：事后能判断它有没有吞掉旧的内嵌图。
         receipt['section_stream_change'] = picture_stream_change
+    if picture_manifest_diff and not picture_manifest_diff['same']:
+        receipt['embedded_picture_change'] = picture_manifest_diff
     if supplement_values is not None:
         receipt['values'] = list(values)
     return receipt
@@ -722,7 +797,9 @@ def prepare(db, plan, rows, options, resources, guard=None):
     if not imported:
         raise ValueError('请先导入当前图库的历史 Excel 总账，未配置总账不能正式入库')
     if imported["library_id"] != rows[0]["library_id"]:
-        raise ValueError("最近历史总账属于其他图库，请先导入当前图库的目标总账")
+        raise ValueError("最近当前总账属于其他图库，请先导入当前图库的目标总账")
+    from core.admission import check_admission_directory
+    check_admission_directory(plan.get('official_root'), imported, rows[0]['library_id'])
     target = Path(imported["workbook_path"]).resolve()
     if plan.get('replacement') and (str(target)!=plan['replacement']['workbook']
             or imported['id']!=plan['replacement']['import_id']):

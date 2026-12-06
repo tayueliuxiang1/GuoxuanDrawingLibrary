@@ -136,6 +136,15 @@ def review_candidates(parent, png, candidates, existing):
                     combo.addItem(text, item)
                     if pair and item["candidate_id"] == pair[("width" if axis == AXES[0] else "height")+"_candidate_id"]:
                         selection = combo.count()-1
+                if selection == 0 and options:
+                    # 截面图是用户自己框选的，框内识别出的该方向合格标注直接选中并勾选，
+                    # 免去「先勾前面的框再确认」这一步。方向不明、带拒绝原因的候选仍留给人工。
+                    trusted = [item for item in options
+                               if item["axis"] == axis
+                               and item.get("qualification_status") == "QUALIFIED"
+                               and not item.get("rejection_reason")]
+                    if trusted:
+                        selection = options.index(trusted[0]) + 1
             checkbox.setChecked(bool(selection) and not existing[axis].strip())
             combo.setCurrentIndex(selection)
             highlight(selection)

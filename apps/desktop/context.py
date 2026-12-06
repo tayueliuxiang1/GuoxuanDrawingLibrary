@@ -159,7 +159,7 @@ class AppContext:
         self.path_policy.authorize(candidate, scope=PathScope.OFFICIAL_LIBRARY, access=AccessMode.WRITE)
         self._official_library_dir = candidate
         if hasattr(self, "rejected_cleanup"):
-            self.rejected_cleanup.official_dir = candidate
+            self.rejected_cleanup.official = candidate
 
     def _ensure_default_library_if_empty(self) -> None:
         libs = self.db.list_libraries(active_only=True)
@@ -171,13 +171,17 @@ class AppContext:
             )
             lib_id = self.db.create_library(
                 code="GX-MAIN",
-                name="国轩主图库（默认）",
+                name="国轩型材图库",
                 root_path=default_root,
                 description="系统初始化创建的默认工程图库上下文，可新建或切换其他图库。",
             )
             self.active_library_id = lib_id
         else:
-            self.active_library_id = libs[0]["id"]
+            # 覆盖安装后的既有库保留原 ID/数据，只把默认图库显示名升级为新名称。
+            main = libs[0]
+            if str(main.get("code") or "") == "GX-MAIN" and main.get("name") != "国轩型材图库":
+                self.db.rename_library(int(main["id"]), "国轩型材图库", expected_code="GX-MAIN")
+            self.active_library_id = main["id"]
 
     def emit_event(
         self,

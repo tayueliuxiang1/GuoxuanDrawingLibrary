@@ -5,6 +5,7 @@ import pytest
 import xlwt
 
 from core.admission import AdmissionService
+from core.com_teardown import release_com_app, safe_uninitialize
 from core.database import ADMISSION_STATUS_PENDING
 from core.drawing_void import plan_removal, remove_groups
 from core.hashing import sha256_file
@@ -104,6 +105,70 @@ def test_missing_file_and_ledger_row_can_be_cleared_and_reimported(removal, tmp_
     assert db.get_drawing(add(run='fresh-run'))['source_sha256'] == sha256_file(original)
 
 
+def test_clear_removes_ledger_original_alongside_official_file(removal, tmp_path, monkeypatch):
+    db, library, cleanup, workbook, original, write_book, add, indexed = removal
+    did = add()
+    indexed(did, 'PART-001', 2)
+    ledger_source = cleanup.official / 'PART-001-ledger.dwg'
+    ledger_source.write_bytes(b'ledger-original')
+    with db.connect() as conn:
+        conn.execute('UPDATE drawings SET source_file_path=? WHERE id=?', (str(ledger_source), did))
+        record = conn.execute('SELECT id, import_id FROM ledger_records WHERE normalized_drawing_no=?',
+                              ('PART-001',)).fetchone()
+        conn.execute('INSERT INTO ledger_file_links(import_id,record_id,file_name,file_path,file_ext,'
+                     'file_role,detected_drawing_no) VALUES (?,?,?,?,?,?,?)',
+                     (record['import_id'], record['id'], ledger_source.name, str(ledger_source),
+                      '.dwg', 'cad', 'PART-001'))
+    seen_ledger_paths = []
+    original_lookup = cleanup._ledger_source_paths
+    def spy_lookup(conn, rows, library_id):
+        found = original_lookup(conn, rows, library_id)
+        seen_ledger_paths.append(found)
+        return found
+    monkeypatch.setattr(cleanup, '_ledger_source_paths', spy_lookup)
+    result = plan_removal(db, library, cleanup.guard)
+    assert not result['blocked'], result['blocked']
+    group, = result['groups']
+    removed = remove_groups(db, library, [group], cleanup=cleanup, official=cleanup.official,
+        pending=cleanup.pending, guard=cleanup.guard, backup_root=tmp_path/'backups')
+    assert any(seen_ledger_paths), seen_ledger_paths
+    assert removed['voided'] == removed['deleted'] == 1, removed
+    assert not removed['skipped'], removed
+    backup, = map(Path, removed['backups'])
+    plan = json.loads((backup / 'operation.json').read_text(encoding='utf-8'))
+    assert any('PART-001-ledger.dwg' in item['src'] for item in plan['files']), plan['files']
+    assert not ledger_source.exists()
+    with db.connect() as conn:
+        assert not conn.execute('SELECT 1 FROM ledger_file_links WHERE file_path=?',
+                                (str(ledger_source),)).fetchone()
+
+
+def test_same_path_ledger_source_is_cleared_not_only_returned(removal, tmp_path):
+    db, library, cleanup, workbook, original, write_book, add, indexed = removal
+    did = add()
+    same_path = cleanup.official / 'PART-001.dwg'
+    indexed(did, 'PART-001', 2)
+    with db.connect() as conn:
+        conn.execute('UPDATE drawings SET source_file_path=? WHERE id=?', (str(same_path), did))
+        record = conn.execute('SELECT id, import_id FROM ledger_records WHERE normalized_drawing_no=?',
+                              ('PART-001',)).fetchone()
+        conn.execute('INSERT INTO ledger_file_links(import_id,record_id,file_name,file_path,file_ext,'
+                     'file_role,detected_drawing_no) VALUES (?,?,?,?,?,?,?)',
+                     (record['import_id'], record['id'], same_path.name, str(same_path),
+                      '.dwg', 'cad', 'PART-001'))
+    result = plan_removal(db, library, cleanup.guard)
+    assert not result['blocked'], result['blocked']
+    group, = result['groups']
+    removed = remove_groups(db, library, [group], cleanup=cleanup, official=cleanup.official,
+        pending=cleanup.pending, guard=cleanup.guard, backup_root=tmp_path/'backups')
+    assert removed['voided'] == removed['deleted'] == 1, removed
+    backup, = map(Path, removed['backups'])
+    plan = json.loads((backup / 'operation.json').read_text(encoding='utf-8'))
+    assert any('PART-001.dwg' in item['src'] for item in plan['files']), plan['files']
+    assert not same_path.exists()
+    assert not (cleanup.pending / 'run1' / 'PART-001.dwg').exists()
+
+
 def test_existing_file_returns_to_staging_and_default_keeps_void_record(removal):
     db, library, cleanup, workbook, _, _, add, _ = removal
     did = add()
@@ -145,10 +210,8 @@ def test_missing_official_file_with_existing_xls_row_still_updates_and_renumbers
         if book is not None:
             book.Close(False)
             book = None
-        if app is not None:
-            app.Quit()
-            app = None
-        pythoncom.CoUninitialize()
+        release_com_app(app)
+        safe_uninitialize(pythoncom)
     native.replace(workbook)
     (cleanup.official/'PART-001.dwg').unlink()
     group, = plan_removal(db, library, cleanup.guard)['groups']

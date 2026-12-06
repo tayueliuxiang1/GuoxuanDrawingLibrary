@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from modules.ledger_admission import classify_stream_change
+from modules.ledger_admission import (
+    _cell_business_equal, _cell_change_allowed_for_guard, classify_stream_change,
+)
 
 
 def test_unchanged_streams_pass():
@@ -26,15 +28,33 @@ def test_picture_added_streams_are_accepted():
     )
     assert allowed is True
     assert diff["added"] == ["ETCellImageData"]
-    assert "lost" not in diff
+    assert diff["lost"] == []
     assert "ETCellImageData=300B" in diff["detail"]
 
 
-def test_stream_change_without_picture_is_rejected():
-    """没动图片却出现流变化，说明保存过程改坏了东西，必须拒绝。"""
-    allowed, diff = classify_stream_change({"ETExtData": b"old"}, {"ETExtData": b"new-bytes"}, False)
+def test_wps_stream_rewrite_with_identical_picture_manifest_is_accepted():
+    """WPS 保存会重写私有流字节；真实图片清单不变时必须放行。"""
+    diff = {"same": True, "before_count": 2, "after_count": 2, "missing": [], "added": []}
+    allowed, result = classify_stream_change(
+        {"ETCellImageData": b"a" * 10, "ETExtData": b"meta-a"},
+        {"ETCellImageData": b"b" * 10, "ETExtData": b"meta-b"}, False,
+        picture_manifest_diff=diff,
+    )
+    assert allowed is True
+    assert result["rewritten"] == ["ETCellImageData", "ETExtData"]
+    assert result["picture_manifest"] is diff
+
+
+def test_stream_change_with_lost_picture_is_rejected():
+    """真实图片清单丢失时，即使改写流也不能放行。"""
+    diff = {"same": False, "before_count": 2, "after_count": 1,
+            "missing": ["dispimg:R3C5:abc"], "added": []}
+    allowed, result = classify_stream_change(
+        {"ETExtData": b"old"}, {"ETExtData": b"new-bytes"}, False,
+        picture_manifest_diff=diff,
+    )
     assert allowed is False
-    assert diff["rewritten"] == ["ETExtData"]
+    assert diff["missing"] == ["dispimg:R3C5:abc"]
 
 
 def test_lost_stream_is_rejected_even_when_picture_touched():
@@ -53,3 +73,23 @@ def test_empty_before_creating_first_stream():
     allowed, diff = classify_stream_change({}, {"ETExtData": b"x" * 674}, True)
     assert allowed is True
     assert diff["added"] == ["ETExtData"]
+
+
+def test_wps_cell_normalization_is_not_treated_as_data_loss():
+    """WPS 保存会把带格式空格归一成真空白、100.0 归一成 100。"""
+    assert _cell_business_equal((6, "", None), (0, "", None))
+    assert _cell_business_equal((2, 100.0, None), (2, 100, None))
+    assert _cell_business_equal((1, " AP-DJ2413 ", None), (1, "AP-DJ2413", None))
+
+
+def test_real_cell_content_change_is_still_detected():
+    assert not _cell_business_equal((1, "6061", None), (1, "6063", None))
+    assert not _cell_business_equal((6, "", None), (1, "S", None))
+    assert not _cell_business_equal((1, "001", None), (2, 1, None))
+    # WPS 重写 DISPIMG 内部 ID 不应误判为业务内容变化；真实图片变化由图片清单闸门负责。
+    assert _cell_business_equal(
+        (1, '=DISPIMG("ID_OLD",1)', None), (1, '=DISPIMG("ID_NEW",1)', None)
+    )
+    # 截面图列：公式被 WPS 读回数字缓存时放行，真实图片由图片清单闸门校验。
+    assert _cell_change_allowed_for_guard(4, (1, '=DISPIMG("ID",1)', None), (2, 29, None))
+    assert not _cell_change_allowed_for_guard(3, (1, "AL6061-T6", None), (1, "6063-T5", None))

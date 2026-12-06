@@ -9,6 +9,7 @@ import json
 import getpass
 import os
 import platform
+import re
 import shutil
 import stat
 import threading
@@ -20,17 +21,55 @@ from typing import Any
 from core.hashing import sha256_file
 from core.user_facing_error import UserFacingError
 from core.rules.engineering_admission_gate import (
-    BLOCKED, INCONCLUSIVE, REVIEW_REQUIRED, evaluate_gate, stable_fingerprint,
+    BLOCKED, INCONCLUSIVE, OVERRIDABLE_ERROR_RULES, REVIEW_REQUIRED, evaluate_gate,
+    is_ambiguous_ledger_problem, stable_fingerprint,
 )
 
 _LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
 _LOCKED = {"reviewing", "review_blocked", "needs_reconcile"}
 _FINAL = {"committed", "rolled_back"}
+NUMBERED_ARCHIVE_LAYOUT = "numbered_v1"
 
 
 class AdmissionRecoveryError(RuntimeError):
     """恢复未完成：保留文件及日志，阻止新的入库，等待排除故障后重试。"""
+
+
+def numbered_archive_root(official):
+    official = Path(official).resolve()
+    library = next((path for path in (official, *official.parents) if path.name == '型材图库'), None)
+    return (library or official).parent / '已替换文档'
+
+
+def numbered_archive_name(number, role, extension, sequence):
+    suffix = '会签' if role == 'countersign' else ''
+    name = f'{number}{suffix}（{sequence}）{extension.lower()}'
+    filename_key(name)
+    return name
+
+
+def ledger_index_subdirectory(official, workbook, drawing_dir):
+    """Identify a ledger parent selected instead of its indexed drawing subdirectory."""
+    if not (official and workbook and drawing_dir):
+        return None
+    ledger, indexed = Path(workbook), Path(drawing_dir)
+    if not ledger.is_absolute() or not indexed.is_absolute():
+        return None
+    official = Path(official).resolve()
+    indexed = indexed.resolve()
+    if official == ledger.resolve().parent and indexed != official and indexed.is_relative_to(official):
+        return indexed
+    return None
+
+
+def check_admission_directory(official, imported, library_id):
+    if not imported or imported['library_id'] != library_id:
+        return
+    expected = ledger_index_subdirectory(official, imported.get('workbook_path'), imported.get('drawing_dir_path'))
+    if expected is not None:
+        raise UserFacingError('当前正式入库目录是总账所在的上一级，文件会落在历史索引范围外。'
+                              f'请在系统设置中将正式入库目录改为「{expected}」。')
 
 
 def file_absent(value):
@@ -283,15 +322,39 @@ class AdmissionService:
             if configured is not None and recorded and Path(recorded).resolve() != Path(configured).resolve():
                 raise AdmissionRecoveryError("目录配置已变化，禁止自动恢复到其他目录")
         if plan.get('replacement'):
-            base=Path(plan['official_root']).resolve().parent/'VersionArchive'
-            if Path(plan.get('archive_root','')).resolve()!=base/plan['id']:
+            replacement = plan['replacement']
+            official_root = Path(plan['official_root']).resolve()
+            legacy = official_root.parent / 'VersionArchive'
+            layout = plan.get('archive_layout')
+            if layout == NUMBERED_ARCHIVE_LAYOUT:
+                archive = numbered_archive_root(official_root)
+                assets = self.journal_dir / 'version-assets' / plan['id']
+                sequence = plan.get('archive_sequence')
+                if type(sequence) is not int or sequence < 1:
+                    raise AdmissionRecoveryError('归档序号无效')
+            elif layout is None:
+                archive = assets = legacy / plan['id']
+            else:
+                raise AdmissionRecoveryError('未知的版本归档格式')
+            self._check_path(archive)
+            self._check_path(assets)
+            if Path(plan.get('archive_root','')).resolve()!=archive:
                 raise AdmissionRecoveryError('版本归档目录与事务不匹配')
-            replacement=plan['replacement']
-            if replacement.get('archive_workbook') and Path(replacement['archive_workbook']).resolve()!=base/plan['id']/'ledger_before.xls':
+            if replacement.get('archive_workbook') and Path(replacement['archive_workbook']).resolve()!=assets/'ledger_before.xls':
                 raise AdmissionRecoveryError('旧版总账归档路径不匹配')
             if (set(i['drawing_id'] for i in plan['files'])
                     !=set(replacement['old_ids'])|set(replacement['new_ids'])):
                 raise AdmissionRecoveryError('版本文件清单与替换记录不一致')
+            if layout == NUMBERED_ARCHIVE_LAYOUT and replacement['restore']:
+                previous = replacement.get('restore_from_operation', '')
+                if not re.fullmatch(r'[0-9a-f]{32}', previous) or previous == plan['id']:
+                    raise AdmissionRecoveryError('恢复来源事务编号无效')
+                previous_plan = json.loads((self.journal_dir / (previous + '.json')).read_text(encoding='utf-8'))
+                if (previous_plan['id'] != previous or previous_plan['database'] != plan['database']
+                        or not self._committed(previous_plan)):
+                    raise AdmissionRecoveryError('恢复来源事务未提交或身份不匹配')
+                previous_files = {item['drawing_id']: item for item in previous_plan['files']
+                                  if item['drawing_id'] in previous_plan['replacement']['old_ids']}
         for item in plan["files"]:
             src, dst = Path(item["src"]), Path(item["dst"])
             self._check_path(src)
@@ -302,13 +365,37 @@ class AdmissionService:
                 self._check_path(extra)
                 roots.append(extra)
             if plan.get('replacement'):
-                base=Path(plan['official_root']).resolve().parent/'VersionArchive'
-                roots.append(base)
-                if item['drawing_id'] in plan['replacement']['old_ids']:
-                    if src.parent!=Path(plan['official_root']) or dst.parent!=Path(plan['archive_root']):
+                roots.extend((archive, legacy))
+                if item['drawing_id'] in replacement['old_ids']:
+                    if (item.get('archive_kind') != 'ledger_source' and src.parent != official_root) or dst.parent != archive:
                         raise AdmissionRecoveryError('旧版归档路径不匹配')
-                elif dst.parent!=Path(plan['official_root']):
+                    if layout == NUMBERED_ARCHIVE_LAYOUT:
+                        row = self.db.get_drawing(item['drawing_id'])
+                        if not row:
+                            raise AdmissionRecoveryError('归档图纸记录不存在')
+                        from core.drawing_replacement import role, numbered_archive_source_name
+                        name_fn = (numbered_archive_source_name if item.get('archive_kind') == 'ledger_source'
+                                   else numbered_archive_name)
+                        expected = name_fn(replacement['number'], role(row), src.suffix,
+                                           item.get('archive_sequence') or sequence)
+                        if dst.name != expected:
+                            raise AdmissionRecoveryError('旧版归档文件名与事务不匹配')
+                elif item.get('archive_kind') == 'ledger_source_restore':
+                    if src.parent != archive:
+                        raise AdmissionRecoveryError('总账原件恢复来源不属于版本归档')
+                elif dst.parent != official_root:
                     raise AdmissionRecoveryError('新版正式路径不匹配')
+                elif layout == NUMBERED_ARCHIVE_LAYOUT:
+                    if replacement['restore']:
+                        previous_item = previous_files.get(item['drawing_id'])
+                        if (src.parent != archive and
+                                (src.parent.parent != legacy or not re.fullmatch(r'[0-9a-f]{32}', src.parent.name))):
+                            raise AdmissionRecoveryError('恢复来源不属于版本归档')
+                        if (not previous_item or Path(previous_item['dst']) != src
+                                or previous_item['sha256'] != item['sha256']):
+                            raise AdmissionRecoveryError('恢复文件与对应历史归档不一致')
+                    elif not src.is_relative_to(Path(plan['pending_root']).resolve()):
+                        raise AdmissionRecoveryError('新版来源不属于待审核目录')
             if plan['kind']=='ledger_edit' and plan.get('rename_root'):
                 root=Path(plan['rename_root']).resolve()
                 row=self.db.get_drawing(item['drawing_id'])
@@ -323,6 +410,19 @@ class AdmissionService:
                 roots=[root]
             if not roots or any(not any(p.resolve().is_relative_to(root) for root in roots) for p in (src, dst)):
                 raise AdmissionRecoveryError("操作日志包含越界文件路径")
+        if plan.get("orphan_archive") and plan.get("replacement"):
+            # 历史图纸目录里的总账旧图也走这条归档通道，来源目录由 ledger_source_roots 声明。
+            allowed_sources = [official_root.resolve()]
+            for extra in plan.get("ledger_source_roots") or []:
+                extra_root = Path(extra).resolve()
+                self._check_path(extra_root)
+                allowed_sources.append(extra_root)
+            for item in plan["orphan_archive"]:
+                src, dst = Path(item["src"]).resolve(), Path(item["dst"]).resolve()
+                self._check_path(src)
+                self._check_path(dst)
+                if not any(src.parent == root for root in allowed_sources) or dst.parent != archive:
+                    raise AdmissionRecoveryError("孤立旧文件归档路径与事务不匹配")
 
     def _rollback(self, plan):
         errors = []
@@ -369,6 +469,30 @@ class AdmissionService:
                         raise AdmissionRecoveryError(f"回滚校验失败: {src}")
                 else:
                     raise AdmissionRecoveryError(f"文件丢失或内容变化: {dst}")
+            except Exception as exc:
+                errors.append(str(exc))
+        for item in reversed(plan.get("orphan_archive") or []):
+            # 没有数据库关联的同名旧图：替换前被移入版本归档，回滚必须搬回正式目录。
+            src, dst = Path(item["src"]), Path(item["dst"])
+            try:
+                if src == dst:
+                    continue
+                if src.is_file() and sha256_file(src) == item["sha256"]:
+                    continue  # 还没搬走
+                if not src.exists() and dst.is_file() and sha256_file(dst) == item["sha256"]:
+                    src.parent.mkdir(parents=True, exist_ok=True)
+                    self._check_path(src)
+                    if plan.get("allow_cross_volume"):
+                        move_no_replace(dst, src, expected_sha256=item["sha256"],
+                                        allow_cross_volume=True)
+                    else:
+                        move_no_replace(dst, src)
+                    if sha256_file(src) != item["sha256"]:
+                        raise AdmissionRecoveryError(f"孤立旧文件回滚校验失败: {src}")
+                elif src.exists() and dst.exists():
+                    raise AdmissionRecoveryError(f"孤立旧文件两侧同时存在: {src}")
+                else:
+                    raise AdmissionRecoveryError(f"孤立旧文件丢失或内容变化: {dst}")
             except Exception as exc:
                 errors.append(str(exc))
         plan["state"] = "needs_reconcile" if errors else "rolled_back"
@@ -618,7 +742,8 @@ class AdmissionService:
                          ("admission_operation:" + plan["id"], now))
 
     def execute(self, kind, drawing_id, *, official=None, pending=None, expected_version=None,
-                expected_group_versions=None, allow_cross_volume: bool = False, **options):
+                expected_group_versions=None, allow_cross_volume: bool = False,
+                allow_ambiguous_ledger: bool = False, **options):
         if kind not in {"approve", "void"}:
             raise UserFacingError("不支持的图组操作")
         options.setdefault("reviewer", "local_user")
@@ -646,6 +771,8 @@ class AdmissionService:
             if expected_group_versions is not None and versions != expected_group_versions:
                 raise ValueError("图组版本冲突，请刷新所有关联文件")
             if kind == "approve":
+                if any(row['admission_status'] != 'approved' for row in rows):
+                    check_admission_directory(official, self.db.get_latest_ledger_import(), primary['library_id'])
                 effective_rows = [dict(r) for r in rows]
                 for r in effective_rows:
                     if r["id"] == drawing_id and r["file_format"] == "pdf" and options.get("is_countersigned") is not None:
@@ -689,7 +816,10 @@ class AdmissionService:
                              else (row["staging_file_path"] or row["derived_file_path"]))
                 src = Path(source).resolve() if source else None
                 original = Path(row["source_file_path"]).resolve()
-                if src == original:
+                # 正式库与总账图纸目录常常就是同一位置，已正式入库的文件退库时
+                # 必须允许退回/清除；只有非退库场景才拦"移动原始工程总图"。
+                if src == original and not (kind == "void"
+                                            and row["admission_status"] == "approved"):
                     raise PermissionError("安全拦截：禁止移动原始工程总图")
                 if src is None or (kind != 'void' and not src.is_file()):
                     raise FileNotFoundError(f"关联文件缺失: id={row['id']}")
@@ -757,6 +887,7 @@ class AdmissionService:
             # === 统一工程规则入库门禁（单张/批量/自动/内部 API 共用）===
             # 调用方传入的 rule_snapshot/allow_override/reviewer/comment 一律不作为放行依据。
             consumed_decision_ids: List[int] = []
+            ambiguous_ledger_overrides: List[int] = []
             # 仅对「首次入库」（存在尚未正式入库的成员）执行工程规则门禁；
             # 已入库图纸的编辑改号/材质（admission_status=='approved' 的 modify_no 流程）
             # 走 UI 编辑器自有二次确认，不构成“冲突图纸进入正式库”，不受此门禁约束。
@@ -775,6 +906,35 @@ class AdmissionService:
                         raise PermissionError(
                             f"{label} 工程规则强制阻断：{gate['reason']}（{', '.join(gate['error_rule_ids'])}）")
                     if status == INCONCLUSIVE:
+                        # 总账重号导致规则无法唯一关联时，只有单张界面明确勾选
+                        # 「我已人工核对总账归属」才放行当前图纸；其他 INCONCLUSIVE
+                        # 原因、图组其他成员以及批量入口仍一律禁止。
+                        if (allow_ambiguous_ledger and row["id"] == drawing_id
+                                and is_ambiguous_ledger_problem(gate["reason"])):
+                            # 总账歧义不能抵消图纸自身规则：强制冲突仍拦，
+                            # 可覆盖冲突必须有绑定当前规则的已记录人工决定。
+                            ambiguous_errors = [rid for rid in gate.get("error_rule_ids", [])
+                                                if rid not in OVERRIDABLE_ERROR_RULES]
+                            if ambiguous_errors:
+                                raise PermissionError(
+                                    f"{label} 图纸自身存在强制规则冲突，不能靠总账重号人工确认放行："
+                                    f"{', '.join(ambiguous_errors)}")
+                            if gate.get("error_rule_ids"):
+                                decision = self.db.find_valid_decision(
+                                    drawing_id=int(row["id"]),
+                                    drawing_version=int(row["version"]),
+                                    derived_sha256=str(row["derived_sha256"] or ""),
+                                    ledger_fingerprint=gate["ledger_fingerprint"],
+                                    rule_fingerprint=gate["rule_fingerprint"],
+                                    rule_policy_version=gate["policy_version"],
+                                )
+                                if not decision:
+                                    raise PermissionError(
+                                        f"{label} 图纸自身存在工程冲突且无有效人工决定，禁止入库："
+                                        f"{', '.join(gate['error_rule_ids'])}")
+                                consumed_decision_ids.append(int(decision["id"]))
+                            ambiguous_ledger_overrides.append(int(row["id"]))
+                            continue
                         raise PermissionError(f"{label} 工程规则无法判断，禁止默认放行：{gate['reason']}")
                     if status == REVIEW_REQUIRED:
                         decision = self.db.find_valid_decision(
@@ -791,11 +951,12 @@ class AdmissionService:
                                 f"{', '.join(gate['error_rule_ids'])}")
                         consumed_decision_ids.append(int(decision["id"]))
             plan = {"id": uuid.uuid4().hex, "database": str(self.db.db_path.resolve()), "kind": kind,
-                    "state": "prepared", "official_root": str(official) if official else None,
-                    "pending_root": str(pending) if pending else None, "files": files,
-                    "versions": versions, "draft": options,
-                    "allow_cross_volume": bool(allow_cross_volume),
-                    "consumed_decision_ids": consumed_decision_ids}
+                     "state": "prepared", "official_root": str(official) if official else None,
+                     "pending_root": str(pending) if pending else None, "files": files,
+                     "versions": versions, "draft": options,
+                     "allow_cross_volume": bool(allow_cross_volume),
+                     "ambiguous_ledger_overrides": ambiguous_ledger_overrides,
+                     "consumed_decision_ids": consumed_decision_ids}
             if source_official_roots:
                 plan["source_official_roots"] = sorted(source_official_roots)
             if missing_files:

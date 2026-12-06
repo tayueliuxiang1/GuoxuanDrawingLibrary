@@ -72,11 +72,21 @@ def test_v11_end_to_end_admission_gate_pending_official_void_and_failed(
     isolated_workspace: Path, tmp_path: Path, monkeypatch
 ) -> None:
     """验收项 1~11：原图不动、先入 PendingReview、审前不进查询、过审移动、作废留暂存出待审、失败拦截。"""
-    # 规则冲突二次确认在无人值守自动化中改为可编排应答，避免 QMessageBox 模态阻塞；
-    # 正常场景自动确认（Yes），损坏件误保存场景自动取消（No，见下方 auto_confirm）。
+    # 规则冲突二次确认在无人值守自动化中改为可编排应答，避免模态对话框阻塞。
+    # 现行红灯放行门禁已统一走 confirm_verification（「入库前核对清单」），
+    # 因此必须同时接管它，否则弹窗会一直等操作员点击，表现为用例挂死。
     from PySide6.QtWidgets import QMessageBox
+    from apps.desktop.views import workflow_actions
     auto_confirm = {'answer': QMessageBox.StandardButton.Yes}
     monkeypatch.setattr(QMessageBox, 'warning', lambda *args, **kwargs: auto_confirm['answer'])
+    # 正常场景清单自动确认（True），损坏件误保存场景改为取消（False，见下方 verification）。
+    verification = {'answer': True, 'calls': []}
+
+    def _auto_verify(parent, title, summary, checks, **kwargs):
+        verification['calls'].append({'title': title, 'checks': list(checks or [])})
+        return verification['answer']
+
+    monkeypatch.setattr(workflow_actions, 'confirm_verification', _auto_verify)
     formal_db = REPO_ROOT / "database" / "guoxuan_library.db"
     formal_db_sha_before = sha256_file(formal_db) if formal_db.is_file() else ""
 
@@ -225,13 +235,28 @@ def test_v11_end_to_end_admission_gate_pending_official_void_and_failed(
         # 2b. 补齐图号后点击「确认并保存」：校验移动 PendingReview -> OfficialLibrary，按最终确认图号命名，保留材质出处，自动跳下一张
         win.review_page.drawing_no_edit.setText("GX-V11-B01-FIX")
         assert win.review_page.confirm_and_save() is True
+        # 草稿保存走后台线程：先等它落地（busy 结束）再断言入库结果。
+        # 否则保存在线程里失败/未返回时，这里只会得到一个没有信息的 20s 超时。
+        assert pump_until(lambda: not win.review_page.business_panel.busy, timeout=20.0, app=app), (
+            "草稿保存未在 20s 内结束：notice="
+            f"{win.review_page.business_panel.notice.text()!r} "
+            f"guidance={win.review_page.guidance_banner.text()!r}"
+        )
         # 异步链路：草稿保存 worker -> completed -> submit_review -> approve -> refresh(跳转)。
         # DB approved 先于 UI 跳转落地，需一并等待 _current_drawing_id 变化。
-        assert pump_until(
+        approved = pump_until(
             lambda: ctx.db.get_drawing(int(rec_b_miss['id']))['admission_status'] == ADMISSION_STATUS_APPROVED
                     and win.review_page._current_drawing_id not in (int(rec_b_miss['id']), None),
             timeout=20.0, app=app,
         )
+        if not approved:
+            now = ctx.db.get_drawing(int(rec_b_miss['id']))
+            pytest.fail(
+                f"补齐图号后未完成入库：status={now['admission_status']!r} "
+                f"db_version={now['version']} cur_id={win.review_page._current_drawing_id} "
+                f"notice={win.review_page.business_panel.notice.text()!r} "
+                f"guidance={win.review_page.guidance_banner.text()!r}"
+            )
 
         # 已自动离开 rec_b_miss 并跳入其余待审核图纸
         assert win.review_page._current_drawing_id != int(rec_b_miss["id"])
@@ -346,14 +371,20 @@ def test_v11_end_to_end_admission_gate_pending_official_void_and_failed(
         )
         # 等待异步选图完成，否则随后到达的选图结果会覆盖人工输入（红灯弹窗已改为非阻塞应答）
         assert wait_review_ready(win.review_page, app=app)
-        # 损坏件误保存：显式保持红灯冲突门禁，操作员在确认框选择「否」，
+        # 损坏件误保存：显式保持红灯冲突门禁，操作员在「入库前核对清单」选择取消，
         # confirm_and_save 直接返回 False 并保留输入，不触发草稿保存与异步刷新。
         auto_confirm['answer'] = QMessageBox.StandardButton.No
+        verification['answer'] = False
+        verification['calls'].clear()
         monkeypatch.setattr(win.review_page.rule_card, 'has_errors', lambda: True)
         win.review_page.drawing_no_edit.setText("GX-FAIL-SHOULD-NOT-SAVE")
         win.review_page.comment_edit.setText("尝试误保存损坏件")
         assert win.review_page.confirm_and_save() is False
         app.processEvents()
+        # 红灯必须先经核对清单拦截，不能静默放行
+        assert verification['calls'], "红灯入库未弹出核对清单，门禁被绕过"
+        gated = verification['calls'][-1]['checks']
+        assert any('工程规则冲突' == str(item.get('label')) for item in gated)
         assert win.review_page._current_drawing_id == int(rec_fail["id"])
         assert win.review_page.drawing_no_edit.text() == "GX-FAIL-SHOULD-NOT-SAVE"
         assert win.review_page.comment_edit.text() == "尝试误保存损坏件"

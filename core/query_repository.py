@@ -70,7 +70,7 @@ def extract_record_dimensions(item: Dict[str, Any]) -> Tuple[Optional[float], Op
             if ph is not None and h is None:
                 h = ph
 
-    # 3. 从 raw_fields_json 中提取 (历史总账)
+    # 3. 从 raw_fields_json 中提取 (当前总账)
     raw_fields = item.get("raw_fields_json")
     if isinstance(raw_fields, str) and (w is None or h is None):
         try:

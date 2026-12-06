@@ -1,4 +1,4 @@
-"""历史总账索引结果缓存；命中时复用现有索引，不重新插入业务记录。"""
+"""当前总账索引结果缓存；命中时复用现有索引，不重新插入业务记录。"""
 from pathlib import Path
 from functools import lru_cache
 import hashlib
@@ -147,7 +147,7 @@ def cached_import(db,excel_path,drawing_dir,*,assets_dir,library_id,safety_guard
               str(Path(drawing_dir).expanduser().resolve()))
     with _LOCKS_GUARD:lock=_LOCKS.setdefault(lock_key,threading.RLock())
     with lock:
-        if progress_cb:progress_cb(5,'正在检查历史总账索引缓存…')
+        if progress_cb:progress_cb(5,'正在检查当前总账索引缓存…')
         value=context(db,excel_path,drawing_dir,assets_dir,library_id,inspect_material)
         key=context_key(value);path=Path(value['assets_dir'])/'.index_cache'/(key+'.json')
         enabled=use_cache and material_extractor is None

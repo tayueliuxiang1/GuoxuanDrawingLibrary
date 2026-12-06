@@ -1,4 +1,4 @@
-"""历史总账关联与查询。导入仅读取；显式编辑通过事务服务同步 Excel。"""
+"""当前总账关联与查询。导入仅读取；显式编辑通过事务服务同步 Excel。"""
 
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ class StatFilterCard(QPushButton):
 
 
 class LedgerPage(QWidget):
-    """历史总账查询与原始图库只读关联工作台页面。"""
+    """当前总账查询与原始图库只读关联工作台页面。"""
 
     import_finished = Signal(object)
 
@@ -124,7 +124,7 @@ class LedgerPage(QWidget):
         # 顶部标题与只读提示
         head = QHBoxLayout()
         t_box = QVBoxLayout()
-        title = QLabel("历史总账与图库关联")
+        title = QLabel("当前总账与图库关联")
         title.setObjectName("PageTitle")
         sub = QLabel(
             "导入和查询只读取原资料；点击编辑并保存后同步 Excel 业务字段。截面图片保持原值。"
@@ -150,7 +150,7 @@ class LedgerPage(QWidget):
         row_inputs.setSpacing(8)
         row_inputs.addWidget(QLabel("总账 Excel:"))
         self.excel_path_edit = QLineEdit()
-        self.excel_path_edit.setPlaceholderText("选择只读历史总账 .xls / .xlsx 文件...")
+        self.excel_path_edit.setPlaceholderText("选择只读当前总账 .xls / .xlsx 文件...")
         btn_excel = QPushButton("浏览 Excel...")
         btn_excel.clicked.connect(self._browse_excel)
 
@@ -174,7 +174,7 @@ class LedgerPage(QWidget):
         src_lay.addLayout(row_inputs)
 
         row_prog = QHBoxLayout()
-        self.status_banner = QLabel("尚未导入历史总账；请选择总账 Excel 与原始图纸文件夹后点击「只读导入并关联」。")
+        self.status_banner = QLabel("尚未导入当前总账；请选择总账 Excel 与原始图纸文件夹后点击「只读导入并关联」。")
         self.status_banner.setObjectName("MutedText")
         self.import_progress = QProgressBar()
         self.import_progress.setFixedWidth(180)
@@ -414,7 +414,7 @@ class LedgerPage(QWidget):
         splitter.addWidget(scroll)
         splitter.setSizes([640, 440])
         lt_lay.addWidget(splitter, 1)
-        self.view_tabs.addTab(ledger_tab, "历史总账关联清单")
+        self.view_tabs.addTab(ledger_tab, "当前总账关联清单")
 
         # --- Tab 1: 图库中未关联总账的文件 ---
         unlinked_tab = QWidget()
@@ -478,7 +478,7 @@ class LedgerPage(QWidget):
     def _browse_excel(self) -> None:
         start = self.excel_path_edit.text().strip() or str(self.ctx.project_root)
         fp, _ = QFileDialog.getOpenFileName(
-            self, "选择只读历史总账 Excel", start, "Excel 文件 (*.xls *.xlsx *.xlsm)"
+            self, "选择只读当前总账 Excel", start, "Excel 文件 (*.xls *.xlsx *.xlsm)"
         )
         if fp:
             self.excel_path_edit.setText(fp)
@@ -495,7 +495,7 @@ class LedgerPage(QWidget):
         excel_path = self.excel_path_edit.text().strip()
         folder_path = self.folder_path_edit.text().strip()
         if not excel_path or not Path(excel_path).is_file():
-            QMessageBox.warning(self, "参数不完整", "请选择有效的 Excel 历史总账文件 (.xls/.xlsx)。")
+            QMessageBox.warning(self, "参数不完整", "请选择有效的 Excel 当前总账文件 (.xls/.xlsx)。")
             return
         if not folder_path or not Path(folder_path).is_dir():
             QMessageBox.warning(self, "参数不完整", "请选择有效的原始图库文件夹。")

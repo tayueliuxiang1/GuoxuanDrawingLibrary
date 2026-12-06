@@ -83,9 +83,8 @@ def test_drawing_title_missing_does_not_block():
     }
     results = evaluate_review_item(drawing, None)
     assert "error" not in _levels(results)
-    missing = next(r for r in results if r["rule_id"] == "TITLE-001")
-    assert missing["level"] == "warning"
-    assert missing["classification"] == CLASSIFICATION_MISSING
+    # 图纸名称不参与审核：缺失时不再产生 TITLE-001/TITLE-002 提示。
+    assert not [r for r in results if r["rule_id"].startswith("TITLE-")]
 
 
 def test_width_height_missing_does_not_block():

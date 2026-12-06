@@ -143,6 +143,9 @@ class DrawingSplitPipeline:
                         staging_dir,
                         ai_provider=self.ai_provider,
                         task_id=task_id,
+                        progress_cb=lambda pct, msg, tid=task_id: self.task_manager.update_progress(
+                            tid, 10.0 + 0.7 * float(pct), msg
+                        ),
                     )
                 else:
                     continue

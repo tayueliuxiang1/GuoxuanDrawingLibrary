@@ -337,7 +337,7 @@ class DatabaseManager:
 
     @staticmethod
     def _init_ledger_tables(conn: sqlite3.Connection) -> None:
-        """在现有 SQLite 库上安全创建只读历史总账关联索引表（不改动受保护 L3 schema.sql）。"""
+        """在现有 SQLite 库上安全创建只读当前总账关联索引表（不改动受保护 L3 schema.sql）。"""
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS ledger_imports (
@@ -531,6 +531,24 @@ class DatabaseManager:
                 (code, name, root_path, excel_catalog_path, description, now, now),
             )
             return int(cur.lastrowid)
+
+    def rename_library(self, library_id: int, name: str, *, expected_code: str | None = None) -> bool:
+        """重命名图库；返回是否实际改写。可用于现场旧库的无损升级改名。"""
+        clean = str(name or "").strip()
+        if not clean:
+            raise ValueError("图库名称不能为空")
+        now = utc_now_iso()
+        with self.connect() as conn:
+            row = conn.execute("SELECT code, name FROM libraries WHERE id = ?", (library_id,)).fetchone()
+            if not row:
+                raise ValueError(f"图库记录不存在: id={library_id}")
+            if expected_code is not None and str(row["code"]) != expected_code:
+                raise ValueError(f"图库编码不匹配: 预期 {expected_code}，实际 {row['code']}")
+            if str(row["name"]) == clean:
+                return False
+            conn.execute("UPDATE libraries SET name = ?, updated_at = ? WHERE id = ?",
+                         (clean, now, library_id))
+            return True
 
     def list_libraries(self, active_only: bool = False) -> List[Dict[str, Any]]:
         sql = "SELECT * FROM libraries"
@@ -2013,6 +2031,7 @@ class DatabaseManager:
         action: str = "confirm", comment: str = "", reviewer: str = "local_user",
         expected_version: Optional[int] = None, simulate_db_error_after_move: bool = False,
         expected_group_versions=None, allow_cross_volume: bool = False,
+        allow_ambiguous_ledger: bool = False,
     ) -> Dict[str, Any]:
         """整组预检、平铺不覆盖移动、单事务提交，失败按持久日志恢复。"""
         from core.admission import AdmissionService
@@ -2025,6 +2044,7 @@ class DatabaseManager:
             simulate_db_error_after_move=simulate_db_error_after_move,
             expected_group_versions=expected_group_versions,
             allow_cross_volume=allow_cross_volume,
+            allow_ambiguous_ledger=allow_ambiguous_ledger,
         )
 
     def promote_auto_confirmed(
@@ -2230,7 +2250,7 @@ class DatabaseManager:
             )
             return int(cur.lastrowid)
 
-    # --- 历史总账只读索引与图库关联管理 ---
+    # --- 当前总账只读索引与图库关联管理 ---
     @staticmethod
     def _recompute_ledger_import_counts(conn: sqlite3.Connection, import_id: int) -> Dict[str, int]:
         row = conn.execute(
@@ -2313,7 +2333,7 @@ class DatabaseManager:
         unlinked_files: List[Dict[str, Any]],
         summary_json: str = "{}",
     ) -> int:
-        """幂等保存或更新同一 (workbook_path, drawing_dir_path) 的历史总账索引及关联文件。"""
+        """幂等保存或更新同一 (workbook_path, drawing_dir_path) 的当前总账索引及关联文件。"""
         now = utc_now_iso()
         with self.connect() as conn:
             existing = conn.execute(
@@ -2691,7 +2711,7 @@ class DatabaseManager:
                 (record_id,),
             ).fetchone()
             if not old:
-                raise ValueError(f"历史总账记录不存在: id={record_id}")
+                raise ValueError(f"当前总账记录不存在: id={record_id}")
             if int(old["matched_file_count"] or 0) <= 0:
                 raise ValueError("该记录尚未关联任何图纸文件，无法直接确认匹配")
             conn.execute(

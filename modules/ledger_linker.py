@@ -1,4 +1,4 @@
-"""Excel 历史总账只读解析、单元格锚点嵌图提取与图库文件关联引擎。
+"""Excel 当前总账只读解析、单元格锚点嵌图提取与图库文件关联引擎。
 
 核心原则（只读不改）：
 1. 绝不修改、写回、重命名或移动原始 Excel 总账及原始图库中的 CAD / PDF 文件。
@@ -250,6 +250,71 @@ def _extract_wps_cellimages_zip(source: bytes | zipfile.ZipFile) -> Dict[str, Tu
         if own_zf:
             zf.close()
     return id_to_image
+
+
+def embedded_picture_manifest(path: str | Path) -> list[tuple[str, str, str]]:
+    """只读汇总 XLS 真实内嵌图片：来源、精确单元格锚点、图片内容摘要。
+
+    这是总账私有流闸门的语义层：WPS 保存时可能重写 ETCellImageData / ETExtData
+    的内部字节，但只要每张实际图片仍在原单元格且内容不变，就不应拦写回。
+    """
+    source = Path(path)
+    streams = _read_ole2_streams(source)
+    book = xlrd.open_workbook(str(source))
+    try:
+        sheet_names = list(book.sheet_names())
+        dispimg_cells: list[tuple[str, int, int, str]] = []
+        for name in sheet_names:
+            sheet = book.sheet_by_name(name)
+            for row in range(sheet.nrows):
+                for col in range(sheet.ncols):
+                    value = sheet.cell_value(row, col)
+                    if isinstance(value, str) and value.strip().startswith("=DISPIMG("):
+                        matched = _DISPIMG_RE.match(value.strip())
+                        if matched:
+                            dispimg_cells.append((name, row, col, matched.group(1)))
+    finally:
+        book.release_resources()
+
+    result: list[tuple[str, str, str]] = []
+    wps_images = _extract_wps_cellimages_zip(streams.get("ETCellImageData", b""))
+    used_ids: set[str] = set()
+    for name, row, col, image_id in sorted(dispimg_cells):
+        entry = wps_images.get(image_id)
+        anchor = f"{name}:R{row + 1}C{col + 1}"
+        if entry is None:
+            result.append(("dispimg-unmatched", anchor, image_id))
+            continue
+        used_ids.add(image_id)
+        result.append(("dispimg", anchor, _sha256_bytes(entry[1])))
+    for image_id, (_ext, image_bytes) in sorted(wps_images.items()):
+        if image_id not in used_ids:
+            result.append(("dispimg-orphan", image_id, _sha256_bytes(image_bytes)))
+
+    if "Workbook" in streams:
+        blips, drawings = _parse_biff8_embedded_drawings(streams["Workbook"], sheet_names)
+        for name, shapes in drawings.items():
+            for shape in shapes:
+                pib = shape.get("pib")
+                anchor = shape.get("anchor")
+                if not pib or not anchor or not 1 <= int(pib) <= len(blips):
+                    continue
+                digest = _sha256_bytes(blips[int(pib) - 1][1])
+                result.append(("floating", f"{name}:{json.dumps(anchor, sort_keys=True)}", digest))
+    return sorted(result)
+
+
+def compare_embedded_picture_manifests(before, after) -> dict:
+    """对比真实内嵌图片清单，返回适合回执/错误提示的差异摘要。"""
+    missing = sorted(set(before) - set(after))
+    added = sorted(set(after) - set(before))
+    return {
+        "before_count": len(before),
+        "after_count": len(after),
+        "missing": [f"{source}:{anchor}:{digest[:12]}" for source, anchor, digest in missing],
+        "added": [f"{source}:{anchor}:{digest[:12]}" for source, anchor, digest in added],
+        "same": not missing and not added,
+    }
 
 
 def _decode_officeart_blip(b_type: int, b_inst: int, payload: bytes) -> Tuple[str, bytes]:
@@ -1320,7 +1385,7 @@ def _import_and_link_ledger_uncached(
     )
 
     if progress_cb:
-        progress_cb(92, "正在持久化历史总账索引至 SQLite 数据库...")
+        progress_cb(92, "正在持久化当前总账索引至 SQLite 数据库...")
 
     norm_drawing_dir = str(Path(drawing_dir).expanduser().resolve())
     summary_meta = {
@@ -1349,7 +1414,7 @@ def _import_and_link_ledger_uncached(
     )
     stats = db.get_ledger_stats(import_id)
     if progress_cb:
-        progress_cb(100, "历史总账只读关联完成")
+        progress_cb(100, "当前总账只读关联完成")
 
     return {
         "import_id": import_id,

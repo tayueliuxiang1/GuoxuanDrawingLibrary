@@ -10,6 +10,7 @@ import json
 import os
 import platform
 import shutil
+import threading
 import time
 import zipfile
 
@@ -58,11 +59,21 @@ def cache_identity(source_sha256, runner):
         return None
 
 
+_THREAD_LOCKS: dict[str, threading.Lock] = {}
+_THREAD_LOCKS_GUARD = threading.Lock()
+
+
+def _thread_lock(path: Path) -> threading.Lock:
+    # Windows 文件锁按进程持有，不能串行化同进程内的线程；补一把进程内锁。
+    with _THREAD_LOCKS_GUARD:
+        return _THREAD_LOCKS.setdefault(str(path.resolve()), threading.Lock())
+
+
 @contextmanager
 def _lock(path, timeout):
     if path.is_symlink():
         raise OSError("Invalid DXF cache lock")
-    with path.open("a+b") as fd:
+    with _thread_lock(path), path.open("a+b") as fd:
         deadline = time.monotonic()+timeout
         while True:
             fd.seek(0)

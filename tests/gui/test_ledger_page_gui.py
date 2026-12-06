@@ -17,6 +17,31 @@ from tests.unit.test_ledger_linker import (
 )
 
 
+def test_history_folder_prefills_admission_directory_without_saving(isolated_workspace):
+    parent = isolated_workspace / "工作文件夹"
+    drawing_dir = parent / "型材图库"
+    drawing_dir.mkdir(parents=True)
+    app, win, ctx = create_application(
+        project_root=isolated_workspace, db_path=isolated_workspace / "database" / "test_destination.db",
+        skip_first_run_dialog=True, argv=["test_ledger_gui_directory"],
+    )
+    try:
+        ctx._official_library_dir = parent
+        page = win.import_page
+        page.ledger_excel_edit.setText(str(parent / "总账.xls"))
+        page.ledger_dir_edit.setText(str(drawing_dir))
+        assert "历史图纸文件夹的上一级" in page.official_destination_lbl.text()
+        assert not page.configure_official_btn.isHidden()
+        page.configure_official_btn.click()
+        assert win.stack.currentWidget() is win.settings_page
+        assert win.settings_page.official_library_edit.text() == str(drawing_dir)
+        assert ctx.official_library_dir == parent
+        assert ctx.db.get_latest_ledger_import() is None
+    finally:
+        win.close()
+        app.processEvents()
+
+
 def test_historical_ledger_import_and_unified_query_workflow(
     isolated_workspace: Path,
 ) -> None:
@@ -64,7 +89,7 @@ def test_historical_ledger_import_and_unified_query_workflow(
         app.processEvents()
         assert win.stack.currentWidget() is win.query_page
         assert not hasattr(win.query_page, "source_filter")
-        assert win.query_page.batch_banner_lbl.text() == "正在查看历史总账"
+        assert win.query_page.batch_banner_lbl.text() == "正在查看当前总账"
         assert pump_until(
             lambda: not win.query_page._query_pending and win.query_page.result_table.rowCount() == 6,
             timeout=15.0, app=app,

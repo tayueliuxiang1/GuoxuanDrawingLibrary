@@ -33,6 +33,8 @@ def test_append_write_and_preservation_checks_use_business_row(monkeypatch, tmp_
     saved.update({(2, 0): (2, 2, "style"), (2, 2): (1, "GX-02", "style")})
     snapshots = iter([([("Sheet1", cells, [])], {}), ([("Sheet1", saved, [])], {})])
     monkeypatch.setattr(ledger_admission, "snapshot", lambda _: next(snapshots))
+    # 本用例只验证业务单元格比对，不构造真实 OLE2 总账；图片清单按空处理。
+    monkeypatch.setattr(ledger_admission, "embedded_picture_manifest", lambda _: [])
     monkeypatch.setattr(pythoncom, "CoInitialize", lambda: None)
     monkeypatch.setattr(pythoncom, "CoUninitialize", lambda: None)
     sheet = MagicMock()

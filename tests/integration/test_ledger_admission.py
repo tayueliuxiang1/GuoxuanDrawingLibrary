@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from core.admission import AdmissionService, AdmissionRecoveryError
+from core.com_teardown import release_com_app, safe_gc_collect, safe_uninitialize
 from core.database import DatabaseManager
 from core.hashing import sha256_file
 from modules import ledger_admission as ledger
@@ -71,12 +72,11 @@ def test_native_excel_appends_section_image_to_temporary_workbook(tmp_path):
         if book is not None:
             book.Close(False)
             book = None
-        gc.collect()
+        safe_gc_collect()
         if app is not None:
-            app.Quit()
-            app = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+            release_com_app(app)
+        safe_gc_collect()
+        safe_uninitialize(pythoncom)
     png = tmp_path / "verified-section.png"
     image = Image.new("RGB", (200, 100), "white")
     ImageDraw.Draw(image).rectangle((10, 10, 190, 90), outline="black", width=3)
@@ -478,12 +478,11 @@ def test_native_excel_survives_duplicate_section_shape_name(tmp_path):
         if book is not None:
             book.Close(False)
             book = None
-        gc.collect()
+        safe_gc_collect()
         if app is not None:
-            app.Quit()
-            app = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+            release_com_app(app)
+        safe_gc_collect()
+        safe_uninitialize(pythoncom)
 
     receipt = ledger.append_native_xls(path,
         [None, "XL-CN2337", "XL-CN2337-09", "6063", None, 200, 100,

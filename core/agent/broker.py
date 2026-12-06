@@ -310,6 +310,9 @@ class DrawingToolBroker:
                         staging_dir,
                         ai_provider=None,
                         task_id=m3_task_id,
+                        progress_cb=lambda pct, msg, tid=m3_task_id: self.task_manager.update_progress(
+                            tid, 10.0 + 0.7 * float(pct), msg
+                        ),
                     )
                 else:
                     continue

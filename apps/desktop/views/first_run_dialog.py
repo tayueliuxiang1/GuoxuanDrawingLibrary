@@ -94,8 +94,8 @@ class FirstRunDialog(QDialog):
         official_row.addWidget(official_browse)
         layout.addLayout(official_row)
 
-        # 历史总账 XLS：入库回写用，默认桌面（可留空，之后在导入页选择）
-        ledger_hint = QLabel("历史总账 Excel（.xls，用于入库回写；可稍后在导入页选择）：")
+        # 当前总账 XLS：入库回写用，默认桌面（可留空，之后在导入页选择）
+        ledger_hint = QLabel("当前总账 Excel（.xls，入库会写回此文件；建索引时只读）：")
         ledger_hint.setObjectName("MutedText")
         layout.addWidget(ledger_hint)
         ledger_row = QHBoxLayout()
@@ -154,7 +154,7 @@ class FirstRunDialog(QDialog):
     def _browse_ledger(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(
             self,
-            "选择历史总账 Excel",
+            "选择当前总账 Excel",
             self.ledger_edit.text() or self._desktop_path(),
             "Excel 文件 (*.xls *.xlsx *.xlsm)",
         )

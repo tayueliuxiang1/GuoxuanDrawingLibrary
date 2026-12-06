@@ -681,31 +681,9 @@ def evaluate_review_item(
             })
 
     # ==========================================
-    # 4. 图名、宽高、截面及图框质量提示 (TITLE-xxx, DIM-xxx, SEC-xxx, FRAME-xxx, IMG-xxx)
+    # 4. 宽高、截面及图框质量提示 (DIM-xxx, SEC-xxx, FRAME-xxx, IMG-xxx)
+    #    图纸名称按用户口径不参与审核，也不再产生提示；缺失/不完整都放行。
     # ==========================================
-    if dwg.get("has_title_context"):
-        if not dwg.get("drawing_title"):
-            results.append({
-                "level": "warning",
-                "classification": CLASSIFICATION_MISSING,
-                "rule_name": "图名缺失",
-                "summary": "未识别到图纸名称，不影响审核，建议人工核对补全",
-                "drawing_value": "",
-                "ledger_value": "",
-                "rule_id": "TITLE-001",
-                "requires_human_review": True,
-            })
-        elif dwg.get("title_status") in ("merged_code_only", "project_plus_part_name") and not dwg.get("manual_title_overridden"):
-            results.append({
-                "level": "warning",
-                "classification": CLASSIFICATION_PARTIAL,
-                "rule_name": "图名待核对",
-                "summary": "图纸名称提取不完整，建议人工核对",
-                "drawing_value": dwg.get("drawing_title", ""),
-                "ledger_value": "",
-                "rule_id": "TITLE-002",
-                "requires_human_review": True,
-            })
 
     if dwg.get("has_dim_context"):
         dwg_w = dwg.get("width_mm")

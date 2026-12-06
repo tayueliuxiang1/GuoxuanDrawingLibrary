@@ -8,7 +8,7 @@ import pytest
 
 from core.database import DatabaseManager
 from core.hashing import sha256_file
-from core.drawing_replacement import DrawingReplacementService
+from core.drawing_replacement import DrawingReplacementService, role
 from modules import ledger_admission as ledger
 from modules.profile_dimensions import DIMENSION_RULE
 
@@ -46,10 +46,10 @@ def versions(tmp_path,monkeypatch):
     monkeypatch.setattr(ledger,'append_native_xls',write)
     monkeypatch.setattr(ledger,'workbook_lock',lambda path:nullcontext())
 
-    def add(approved=False,fmt='dwg',material='6061',width=200):
+    def add(approved=False,fmt='dwg',material='6061',width=200,countersigned=False):
         source=tmp_path/('original-'+str(len(list(tmp_path.glob('original-*'))))+'.'+fmt)
         source.write_bytes(b'ORIGINAL')
-        path=(official if approved else pending)/('GX-001.'+fmt)
+        path=(official if approved else pending)/('GX-001'+('会签' if countersigned else '')+'.'+fmt)
         path.write_bytes(b'OLD' if approved else b'NEW')
         meta={'recognition_evidence':{'extracted_material':material,'profile_dimensions':{
             'schema':1,'dimension_rule':DIMENSION_RULE,'width_mm':width,'height_mm':None,
@@ -60,7 +60,8 @@ def versions(tmp_path,monkeypatch):
         return db.add_drawing_record(library_id=library_id,source_name='test',source_file_path=str(source),
             source_sha256=sha256_file(source),derived_file_path=str(path),derived_sha256=sha256_file(path),
             staging_file_path='' if approved else str(path),official_file_path=str(path) if approved else '',
-            file_format=fmt,layout_or_page='Model',drawing_no='GX-001',drawing_title='旧名称' if approved else '新名称',
+            file_format=fmt,is_countersigned=countersigned,layout_or_page='Model',
+            drawing_no='GX-001',drawing_title='旧名称' if approved else '新名称',
             review_status='confirmed' if approved else 'auto_confirmed',admission_status='approved' if approved else 'pending_review',
             metadata_json=json.dumps(meta))
 
@@ -70,6 +71,56 @@ def versions(tmp_path,monkeypatch):
     return SimpleNamespace(db=db,pending=pending,official=official,workbook=workbook,old=old,
         old_id=old_id,new_id=new_id,service=service,add=add,
         preview=lambda **kwargs:service.preview(new_id,official=official,pending=pending,**kwargs))
+
+
+def test_preview_honors_unsaved_countersign_checkbox(versions):
+    env = versions
+    pdf_old = env.add(approved=True, fmt='pdf', countersigned=True)
+    pdf_new = env.add(fmt='pdf', countersigned=False)
+    preview = env.service.preview(
+        pdf_new, official=env.official, pending=env.pending, countersign_override=True
+    )
+    assert preview['old_ids'] == [pdf_old]
+    assert preview['new_ids'] == [pdf_new]
+
+
+def test_preview_replaces_original_ledger_row_without_formal_old_version(versions):
+    env = versions
+    with env.db.connect() as conn:
+        conn.execute('DELETE FROM drawings WHERE id=?', (env.old_id,))
+    preview = env.preview()
+    assert preview['ledger_row_replacement'] is True
+    assert preview['old_ids'] == []
+    assert preview['edits']['edit_row'] == 2
+    assert '替换总账原行' in preview['role_actions'].values()
+
+
+def test_ledger_row_replacement_archives_orphan_official_file(versions):
+    env = versions
+    with env.db.connect() as conn:
+        conn.execute('DELETE FROM drawings WHERE id=?', (env.old_id,))
+    orphan = env.official / 'GX-001.dwg'
+    assert orphan.read_bytes() == b'OLD'
+    preview = env.preview()
+    result = env.service.execute(preview, reason='替换总账原行')
+    assert result['orphan_archived']
+    assert orphan.read_bytes() == b'NEW'
+    assert any(Path(path).read_bytes() == b'OLD' for path in result['orphan_archived'])
+    assert any(Path(path).name == 'GX-001（1）.dwg' for path in result['orphan_archived'])
+
+
+def test_preview_exposes_both_section_images_for_comparison(versions, tmp_path):
+    env = versions
+    old_sec = tmp_path / 'old_section.png'
+    new_sec = tmp_path / 'new_section.png'
+    old_sec.write_bytes(b'OLD-SEC')
+    new_sec.write_bytes(b'NEW-SEC')
+    with env.db.connect() as conn:
+        conn.execute('UPDATE drawings SET section_image_path=? WHERE id=?', (str(old_sec), env.old_id))
+        conn.execute('UPDATE drawings SET section_image_path=? WHERE id=?', (str(new_sec), env.new_id))
+    preview = env.preview()
+    assert preview['old_section_image_path'] == str(old_sec)
+    assert preview['new_section_image_path'] == str(new_sec)
 
 
 def test_replace_updates_original_row_preserves_manual_values_and_restores(versions):
@@ -84,7 +135,8 @@ def test_replace_updates_original_row_preserves_manual_values_and_restores(versi
     assert env.db.get_drawing(env.old_id)['admission_status']=='superseded'
     assert env.db.get_drawing(env.new_id)['admission_status']=='approved'
     assert not (env.pending/'GX-001.dwg').exists()
-    assert (Path(result['archive_dir'])/'ledger_before.xls').is_file()
+    assert (Path(result['archive_dir'])/'GX-001（1）.dwg').read_bytes()==b'OLD'
+    assert (Path(result['archive_backup_dir'])/'ledger_before.xls').is_file()
     actual=json.loads(env.workbook.read_text(encoding='utf-8'))
     assert actual[3:7]==['6061',None,200,50] and actual[14]=='保留备注'
     restore=env.service.preview(env.new_id,official=env.official,pending=env.pending,restore=True)
@@ -93,6 +145,63 @@ def test_replace_updates_original_row_preserves_manual_values_and_restores(versi
     assert json.loads(env.workbook.read_text(encoding='utf-8'))==env.old
     assert env.db.get_drawing(env.old_id)['admission_status']=='approved'
     assert env.db.get_drawing(env.new_id)['admission_status']=='superseded'
+
+
+def test_repeated_replacements_number_the_whole_group_and_remember_removed_numbers(versions):
+    env = versions
+    env.add(approved=True, fmt='pdf', countersigned=True)
+    pdf = env.add(fmt='pdf', countersigned=True)
+    versions_by_id = {did: env.db.get_drawing(did)['version'] for did in (env.new_id, pdf)}
+    env.db.link_drawing_group(list(versions_by_id), expected_versions=versions_by_id)
+    first = env.service.execute(env.preview(), reason='第一个新版')
+    archive = Path(first['archive_dir'])
+    assert archive == env.official.parent/'已替换文档'
+    assert {p.name for p in archive.iterdir()} == {'GX-001（1）.dwg', 'GX-001会签（1）.pdf'}
+    for path in list(archive.iterdir()):
+        path.rename(env.official.parent/path.name)
+
+    latest_cad = env.add()
+    latest_pdf = env.add(fmt='pdf', countersigned=True)
+    latest_versions = {did: env.db.get_drawing(did)['version'] for did in (latest_cad, latest_pdf)}
+    env.db.link_drawing_group(list(latest_versions), expected_versions=latest_versions)
+    preview = env.service.preview(latest_cad, official=env.official, pending=env.pending)
+    second = env.service.execute(preview, reason='第二个新版')
+    assert second['archive_sequence'] == 2
+    assert {p.name for p in archive.iterdir()} == {'GX-001（2）.dwg', 'GX-001会签（2）.pdf'}
+    restore = env.service.preview(latest_cad, official=env.official, pending=env.pending, restore=True)
+    assert set(restore['new_ids']) == {env.new_id, pdf}
+    restored = env.service.execute(restore, reason='恢复最近旧版')
+    assert restored['archive_sequence'] == 3
+    assert {p.name for p in archive.iterdir()} == {'GX-001（3）.dwg', 'GX-001会签（3）.pdf'}
+    assert env.db.get_drawing(env.new_id)['admission_status'] == 'approved'
+
+
+def test_restore_can_read_a_previous_uuid_archive(versions):
+    env = versions
+    first = env.service.execute(env.preview(), reason='模拟旧版本归档')
+    journal = env.service.admission.journal_dir/(first['operation_id']+'.json')
+    plan = json.loads(journal.read_text(encoding='utf-8'))
+    legacy = env.official.parent/'VersionArchive'/plan['id']
+    legacy.mkdir(parents=True)
+    archived = next(item for item in plan['files'] if item['drawing_id'] == env.old_id)
+    old = Path(archived['dst'])
+    target = old.rename(legacy/'GX-001.dwg')
+    archived['dst'] = str(target)
+    plan['archive_root'] = str(legacy)
+    plan.pop('archive_layout')
+    plan.pop('archive_sequence')
+    original_workbook = Path(plan['replacement']['archive_workbook'])
+    plan['replacement']['archive_workbook'] = str(original_workbook.rename(legacy/'ledger_before.xls'))
+    journal.write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
+    with env.db.connect() as conn:
+        row = env.db.get_drawing(env.old_id)
+        meta = json.loads(row['metadata_json'])
+        meta['archive_path'] = str(target)
+        conn.execute('UPDATE drawings SET derived_file_path=?,metadata_json=? WHERE id=?',
+                     (str(target),json.dumps(meta),env.old_id))
+    restore = env.service.preview(env.new_id, official=env.official, pending=env.pending, restore=True)
+    env.service.execute(restore, reason='恢复旧目录里的版本')
+    assert (env.official/'GX-001.dwg').read_bytes() == b'OLD'
 
 
 def test_confirmation_rejects_changed_source_workbook_without_moving_files(versions):
@@ -128,15 +237,148 @@ def test_restore_rejects_subsequent_dimension_edit(versions):
     assert (env.official/'GX-001.dwg').read_bytes()==b'NEW'
 
 
-def test_different_file_category_stays_on_normal_admission_path(versions):
+def test_replace_archives_ledger_source_alongside_official_file(versions):
+    env = versions
+    source = env.official / 'ledger-original.dwg'
+    source.write_bytes(b'LEDGER')
+    imp = env.db.get_latest_ledger_import()
+    with env.db.connect() as conn:
+        conn.execute('UPDATE drawings SET source_file_path=? WHERE id=?', (str(source), env.old_id))
+        record = conn.execute('SELECT id FROM ledger_records WHERE import_id=? LIMIT 1', (imp['id'],)).fetchone()
+        conn.execute('INSERT INTO ledger_file_links(import_id,record_id,file_name,file_path,file_ext,'
+                     'file_role,detected_drawing_no) VALUES (?,?,?,?,?,?,?)',
+                     (imp['id'], record['id'], source.name, str(source), '.dwg', 'cad', 'GX-001'))
+    preview = env.preview()
+    result = env.service.execute(preview, reason='统一归档总账原件', allow_cross_volume=True)
+    names = {p.name for p in env.official.parent.joinpath('已替换文档').iterdir() if p.is_file()}
+    assert 'GX-001（1）.dwg' in names
+    assert 'GX-001（2）.dwg' in names
+    assert not any('_总账原件' in name for name in names), names
+    assert not source.exists()
+    with env.db.connect() as conn:
+        assert not conn.execute('SELECT 1 FROM ledger_file_links WHERE file_path=?', (str(source),)).fetchone()
+    assert result['operation_id']
+
+
+def test_shared_ledger_source_refuses_to_archive(versions):
+    env = versions
+    source = env.official / 'shared-ledger.dwg'
+    source.write_bytes(b'SHARED')
+    imp = env.db.get_latest_ledger_import()
+    with env.db.connect() as conn:
+        conn.execute('UPDATE drawings SET source_file_path=? WHERE id=?', (str(source), env.old_id))
+        records = conn.execute('SELECT id FROM ledger_records WHERE import_id=?', (imp['id'],)).fetchall()
+        own = records[0]['id']
+        conn.execute('INSERT INTO ledger_file_links(import_id,record_id,file_name,file_path,file_ext,'
+                     'file_role,detected_drawing_no) VALUES (?,?,?,?,?,?,?)',
+                     (imp['id'], own, source.name, str(source), '.dwg', 'cad', 'GX-001'))
+        conn.execute('INSERT INTO ledger_records(import_id,sheet_name,row_index,raw_drawing_no,'
+                     'normalized_drawing_no,match_status,updated_at) VALUES (?,?,?,?,?,?,?)',
+                     (imp['id'], '总账', 9, 'OTHER-9', 'OTHER-9', 'matched', 'now'))
+        other = conn.execute('SELECT id FROM ledger_records WHERE normalized_drawing_no=?',
+                             ('OTHER-9',)).fetchone()['id']
+        conn.execute('INSERT INTO ledger_file_links(import_id,record_id,file_name,file_path,file_ext,'
+                     'file_role,detected_drawing_no) VALUES (?,?,?,?,?,?,?)',
+                     (imp['id'], other, source.name, str(source), '.dwg', 'cad', 'OTHER-9'))
+    with pytest.raises(ValueError, match='共用'):
+        env.preview()
+    assert source.exists()
+
+
+def test_role_never_treats_cad_as_countersign_and_reads_pdf_filename():
+    assert role({'file_format': 'dwg', 'is_countersigned': True}) == 'cad'
+    assert role({'file_format': 'pdf', 'is_countersigned': False}) == 'pdf'
+    assert role({'file_format': 'pdf', 'is_countersigned': True}) == 'countersign'
+    assert role({'file_format': 'pdf', 'is_countersigned': 0,
+                 'derived_file_path': r'C:\pending\GX-001会签.pdf'}) == 'countersign'
+
+
+def test_different_file_category_replaces_original_ledger_row(versions):
     env=versions
     pdf=env.add(fmt='pdf')
     before=env.workbook.read_bytes()
-    with pytest.raises(ValueError,match='新增类别请使用普通入库'):
-        env.service.preview(pdf,official=env.official,pending=env.pending)
+    preview=env.service.preview(pdf,official=env.official,pending=env.pending)
+    assert preview['ledger_row_replacement'] is True
+    assert preview['old_ids']==[]
+    assert preview['role_actions']['pdf']=='替换总账原行'
+    assert 'cad' in preview['values'][9] and 'pdf' in preview['values'][9]
     assert env.workbook.read_bytes()==before
     assert (env.pending/'GX-001.pdf').read_bytes()==b'NEW'
     assert (env.official/'GX-001.dwg').read_bytes()==b'OLD'
+
+
+def test_same_drawing_role_guides_review_form_to_explicit_replacement(versions):
+    from apps.desktop.views.review_page import ReviewPage
+
+    current = versions.db.get_drawing(versions.new_id)
+    notices = []
+    page = SimpleNamespace(
+        _is_processing=False, _selection_loading=False, _current_review_status='auto_confirmed',
+        _current_drawing_id=current['id'], ctx=SimpleNamespace(db=versions.db, safety_guard=None),
+        business_panel=SimpleNamespace(ready=True), drawing_no_edit=SimpleNamespace(text=lambda: 'gx–001'),
+        void_status_combo=SimpleNamespace(currentData=lambda: 'valid'),
+        countersign_chk=SimpleNamespace(isChecked=lambda: False),
+        _show_guidance=lambda message, level: notices.append((message, level)))
+    assert ReviewPage.confirm_and_save(page) is False
+    assert '替换已有版本' in notices[-1][0]
+    assert (versions.official/'GX-001.dwg').read_bytes() == b'OLD'
+    # Adding a PDF role alongside an existing CAD still uses the normal admission flow.
+    page._current_drawing_id = versions.add(fmt='pdf')
+    page.save_information = lambda **kwargs: 'ordinary admission'
+    assert ReviewPage.confirm_and_save(page) == 'ordinary admission'
+
+
+def test_countersign_pdf_enters_as_new_role_when_plain_pdf_is_approved(versions):
+    from apps.desktop.views.review_page import ReviewPage
+
+    versions.add(approved=True, fmt='pdf')
+    countersign_id = versions.add(fmt='pdf', countersigned=True)
+    notices = []
+    page = SimpleNamespace(
+        _is_processing=False, _selection_loading=False, _current_review_status='auto_confirmed',
+        _current_drawing_id=countersign_id, ctx=SimpleNamespace(db=versions.db, safety_guard=None),
+        business_panel=SimpleNamespace(ready=True), drawing_no_edit=SimpleNamespace(text=lambda: 'GX-001'),
+        void_status_combo=SimpleNamespace(currentData=lambda: 'valid'),
+        countersign_chk=SimpleNamespace(isChecked=lambda: True),
+        _show_guidance=lambda message, level: notices.append((message, level)))
+    page.save_information = lambda **kwargs: 'ordinary admission'
+    assert ReviewPage.confirm_and_save(page) == 'ordinary admission'
+    assert not notices
+
+
+def test_replace_saves_confirmed_number_as_draft_before_showing_difference(versions):
+    from apps.desktop.views.review_page import ReviewPage
+
+    current = versions.db.get_drawing(versions.new_id)
+    with versions.db.connect() as conn:
+        conn.execute("UPDATE drawings SET drawing_no='' WHERE id=?", (current['id'],))
+    events = []
+    def save_draft(*, refresh_after, on_success):
+        assert not refresh_after
+        events.append('draft')
+        on_success({'draft': True})
+        return True
+    page = SimpleNamespace(
+        _is_processing=False, _selection_loading=False, _current_review_status='auto_confirmed',
+        _current_drawing_id=current['id'], ctx=SimpleNamespace(db=versions.db),
+        business_panel=SimpleNamespace(ready=True, busy=False, has_changes=lambda: True),
+        drawing_no_edit=SimpleNamespace(text=lambda: 'GX-001'),
+        void_status_combo=SimpleNamespace(currentData=lambda: 'valid'),
+        _parse_meta=json.loads, save_information=save_draft,
+        _preview_official_version=lambda did, *, restore: events.append((did, restore)))
+    assert ReviewPage.replace_official_version(page) is True
+    assert events == ['draft', (current['id'], False)]
+
+
+def test_version_preflight_keeps_the_actual_error_visible(versions):
+    from apps.desktop.error_display import friendly_exception
+    from core.user_facing_error import UserFacingError
+
+    (versions.official/'GX-001.dwg').unlink()
+    with pytest.raises(UserFacingError) as error:
+        versions.preview()
+    assert '旧正式图纸文件缺失' in friendly_exception(error.value)
+    assert (versions.pending/'GX-001.dwg').exists()
 
 
 @pytest.mark.parametrize('committed',[False,True])
@@ -155,3 +397,55 @@ def test_interrupted_replacement_recovery_handles_reused_official_path(versions,
     assert (env.pending/'GX-001.dwg').exists() is (not committed)
     assert env.db.get_drawing(env.new_id)['admission_status']==('approved' if committed else 'pending_review')
     assert env.service.admission.recover(env.official,env.pending)==[]
+
+
+def test_interrupted_ledger_row_replacement_restores_orphan_official_file(versions,monkeypatch):
+    """没有数据库关联的旧图被移入归档后中断，恢复必须把它搬回正式目录。"""
+    env=versions
+    with env.db.connect() as conn:
+        conn.execute('DELETE FROM drawings WHERE id=?',(env.old_id,))
+    orphan=env.official/'GX-001.dwg'
+    assert orphan.read_bytes()==b'OLD'
+    preview=env.preview()
+    assert preview['ledger_row_replacement'] is True
+
+    def interrupt(*args,**kwargs):
+        raise KeyboardInterrupt('interrupted replacement')
+
+    monkeypatch.setattr(env.service.admission,'_commit',interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        env.service.execute(preview,reason='中断归档契约')
+    # 中断点落在归档之后：新图已就位，旧图还在归档目录。
+    assert orphan.read_bytes()==b'NEW'
+    env.service.admission.recover(env.official,env.pending)
+    assert orphan.read_bytes()==b'OLD'
+    assert (env.pending/'GX-001.dwg').read_bytes()==b'NEW'
+    assert env.service.admission.recover(env.official,env.pending)==[]
+
+
+def test_restore_after_ledger_row_replacement_explains_no_recoverable_version(versions):
+    """只归档过孤立旧图的替换没有旧版本记录，恢复要给出可读原因而不是 IndexError。"""
+    from core.user_facing_error import UserFacingError
+
+    env=versions
+    with env.db.connect() as conn:
+        conn.execute('DELETE FROM drawings WHERE id=?',(env.old_id,))
+    result=env.service.execute(env.preview(),reason='替换总账原行')
+    assert result['orphan_archived']
+    with pytest.raises(UserFacingError,match='没有可恢复的旧版本记录'):
+        env.service.preview(env.new_id,official=env.official,pending=env.pending,restore=True)
+
+
+def test_replace_persists_unsaved_countersign_override(versions):
+    """预览按界面勾选按会签匹配旧版后，文件名与数据库会签位必须同一个口径。"""
+    env=versions
+    pdf_old=env.add(approved=True,fmt='pdf',countersigned=True)
+    pdf_new=env.add(fmt='pdf',countersigned=False)
+    preview=env.service.preview(pdf_new,official=env.official,pending=env.pending,
+                                countersign_override=True)
+    assert preview['old_ids']==[pdf_old]
+    env.service.execute(preview,reason='会签口径一致')
+    row=env.db.get_drawing(pdf_new)
+    assert int(row['is_countersigned'])==1
+    assert Path(row['official_file_path']).name=='GX-001会签.pdf'
+    assert Path(row['official_file_path']).is_file()

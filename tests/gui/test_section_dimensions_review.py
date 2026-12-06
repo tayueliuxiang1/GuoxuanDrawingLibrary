@@ -53,6 +53,40 @@ def test_multi_subject_dialog_requires_choice_and_preserves_existing_value(tmp_p
     assert values == {"height_mm":"95.0"} and not retry
 
 
+def test_custom_crop_prechecks_qualified_candidates_without_pair(tmp_path):
+    """用户自己框选的截面：没成对推荐时也该把各方向合格候选预勾选，不用再点前面的框。"""
+    from apps.desktop.views.section_ocr_dialog import review_candidates
+
+    app = QApplication.instance() or QApplication([])
+    image, _engine = rectangle_fixture()
+    path = tmp_path / "section.png"
+    image.save(path)
+
+    def candidate(candidate_id, axis, value):
+        return {"candidate_id": candidate_id, "region_id": "region", "subject_id": None,
+                "axis": axis, "value_mm": value, "text": f"{value:g}", "measurement": None,
+                "source_type": "OCR", "qualification_status": "QUALIFIED", "score": 0.9,
+                "rejection_reason": None, "polygon": None, "bbox": None}
+
+    analysis = {"region_id": "region", "subjects": [], "pairs": [],
+                "candidates": [candidate("c1", "width_mm", 175.0),
+                               candidate("c2", "height_mm", 95.0),
+                               candidate("c3", "width_mm", 120.0)]}
+    errors = []
+
+    def inspect(dialog):
+        combos = dialog.findChildren(QComboBox)
+        boxes = dialog.findChildren(QCheckBox)
+        assert all(field.isChecked() for field in boxes), [field.isChecked() for field in boxes]
+        assert (combos[1].currentText(), combos[2].currentText()) == ("175", "95")
+
+    QTimer.singleShot(50, _dialog_controller("确认并回填", inspect, errors))
+    values, retry = review_candidates(None, path.read_bytes(), analysis,
+                                      {"width_mm": "", "height_mm": ""})
+    assert not errors
+    assert values == {"width_mm": "175.0", "height_mm": "95.0"} and not retry
+
+
 def test_review_worker_uses_crop_to_suggest_and_explicitly_fill_draft(isolated_workspace, tmp_path, monkeypatch):
     from apps.desktop.main import create_application
     from apps.desktop.views import section_ocr_dialog

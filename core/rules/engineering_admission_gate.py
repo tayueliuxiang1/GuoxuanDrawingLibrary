@@ -26,6 +26,14 @@ INCONCLUSIVE = "INCONCLUSIVE"
 # 可由工程人工决定覆盖的 Error 规则；VOID/强制安全条件不在其中。
 OVERRIDABLE_ERROR_RULES = frozenset({"MAT-001", "ID-004"})
 
+# 总账重号导致的关联歧义：不是图纸本身违规，允许单张界面在人工明确核对归属后放行。
+AMBIGUOUS_LEDGER_PROBLEM = "图号在总账中存在多条记录，关联歧义，请人工确认"
+
+
+def is_ambiguous_ledger_problem(reason: str) -> bool:
+    """仅识别"重号关联歧义"这一种 INCONCLUSIVE，其他不确定原因仍一律禁止放行。"""
+    return str(reason or "").strip() == AMBIGUOUS_LEDGER_PROBLEM
+
 
 def stable_fingerprint(payload: Any) -> str:
     """稳定、可重复的规范化序列化指纹。"""
@@ -84,11 +92,11 @@ def resolve_ledger_record(db, drawing_row: Dict[str, Any]) -> Tuple[Optional[Dic
                     all_other = conn.execute("SELECT * FROM ledger_imports").fetchall()
                     if any(str(Path(str(r["workbook_path"] or "")).resolve()).casefold() == target_wb for r in all_other):
                         return None, "receipt 对应总账属于其他图库"
-                    return None, "receipt 对应的历史总账导入不存在"
+                    return None, "receipt 对应的当前总账导入不存在"
             else:
                 imports = all_imports
             if not imports:
-                return None, "receipt 对应的历史总账导入不存在"
+                return None, "receipt 对应的当前总账导入不存在"
             found = []
             for imp in imports:
                 rows = conn.execute(
@@ -132,7 +140,7 @@ def resolve_ledger_record(db, drawing_row: Dict[str, Any]) -> Tuple[Optional[Dic
                 ).fetchall()
             ]
             if len(rows) > 1:
-                return None, "图号在总账中存在多条记录，关联歧义，请人工确认"
+                return None, AMBIGUOUS_LEDGER_PROBLEM
             if rows:
                 return rows[0], None
     return None, None  # 新图号：总账中暂无此图号，无关联记录（业务允许补充新增）
@@ -169,7 +177,30 @@ def evaluate_gate(
     record, problem = resolve_ledger_record(db, effective)
     if problem:
         # 关联歧义 / 凭据失效：无法可靠判断，绝不默认放行。
-        return _result(INCONCLUSIVE, [], [], problem, record)
+        # 但"总账重号"只是无法做总账对照，图纸自身规则仍必须执行，
+        # 否则人工确认后会把 VOID/材质等冲突一起跳过。
+        if not is_ambiguous_ledger_problem(problem):
+            return _result(INCONCLUSIVE, [], [], problem, record)
+        drawing_results = evaluate_review_item(effective, None)
+        drawing_errors = [r for r in drawing_results if r.get("level") == "error"]
+        drawing_warnings = [r for r in drawing_results if r.get("level") == "warning"]
+        error_ids = sorted({str(r.get("rule_id", "")) for r in drawing_errors})
+        forced = [rid for rid in error_ids if rid not in OVERRIDABLE_ERROR_RULES]
+        drawing_only_status = (
+            BLOCKED if forced else REVIEW_REQUIRED if error_ids else PASS
+        )
+        gate = _result(INCONCLUSIVE, error_ids, drawing_warnings, problem, None)
+        gate["ledger_ambiguous"] = True
+        gate["drawing_only_status"] = drawing_only_status
+        gate["rule_fingerprint"] = stable_fingerprint({
+            "errors": error_ids,
+            "warnings": sorted({str(r.get("rule_id", "")) for r in drawing_warnings}),
+            "drawing_no": effective["drawing_no"],
+            "ledger_no": None,
+            "material": _extract_material(effective),
+            "ledger_material": None,
+        })
+        return gate
     if not effective["drawing_no"]:
         return _result(BLOCKED, ["ID-003"], [], "正式入库必须提供有效图号", record)
     # record 为 None 且无 problem：新图号，总账中无对应记录（业务允许补充新增）。
@@ -224,7 +255,11 @@ def record_conflict_decision(
     if not row:
         raise ValueError("图纸记录不存在，无法记录审核决定")
     gate = evaluate_gate(db, row, new_drawing_no=new_drawing_no, material_override=material_override)
-    if gate["status"] != REVIEW_REQUIRED:
+    eligible = gate["status"] == REVIEW_REQUIRED or (
+        gate["status"] == INCONCLUSIVE and gate.get("ledger_ambiguous")
+        and gate.get("drawing_only_status") == REVIEW_REQUIRED
+    )
+    if not eligible:
         raise ValueError(f"当前规则状态为 {gate['status']}，无需或不允许记录工程冲突决定")
     decision_id = db.record_review_decision(
         drawing_id=int(drawing_id),

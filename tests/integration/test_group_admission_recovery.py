@@ -92,6 +92,36 @@ def test_complete_group_flat_confirmed_names_and_metadata(bundle):
     assert journals(db)[0]["state"] == "committed"
 
 
+def test_admission_refuses_ledger_parent_and_accepts_indexed_drawing_folder(bundle):
+    import shutil
+
+    from core.user_facing_error import UserFacingError
+    from tests.conftest import LEDGER_TEMPLATE
+
+    db, pending, _, original, ids, sources = bundle
+    parent = pending.parent / "工作文件夹"
+    drawings = parent / "型材图库"
+    drawings.mkdir(parents=True)
+    workbook = parent / "总账.xls"
+    shutil.copy2(LEDGER_TEMPLATE, workbook)
+    original_workbook_hash = sha256_file(workbook)
+    db.save_ledger_import(library_id=db.get_drawing(ids[0])['library_id'],
+                          workbook_path=str(workbook), workbook_sha256=original_workbook_hash,
+                          drawing_dir_path=str(drawings), records=[], images=[], unlinked_files=[])
+    wrong = (db, pending, parent, original, ids, sources)
+    with pytest.raises(UserFacingError, match="文件会落在历史索引范围外"):
+        approve(wrong)
+    assert all(src.is_file() for src in sources)
+    assert not journals(db)
+    assert sha256_file(workbook) == original_workbook_hash
+    assert sorted(p.name for p in parent.iterdir()) == ["型材图库", "总账.xls"]
+
+    approve((db, pending, drawings, original, ids, sources))
+    assert {p.name for p in drawings.iterdir()} == {p.name for p in sources}
+    assert all(Path(db.get_drawing(did)['official_file_path']).parent == drawings for did in ids)
+    assert sorted(p.name for p in parent.iterdir()) == ["型材图库", "总账.xls"]
+
+
 @pytest.mark.parametrize("case_variant", [False, True])
 def test_filename_conflict_blocks_whole_group(bundle, case_variant):
     _, _, official, _, _, sources = bundle

@@ -4,7 +4,7 @@
 1. 「导入新图纸」：支持文件/文件夹选择与拖拽加入队列（从列表移除绝不删除磁盘文件）、
    仅点击「开始拆分识别与审校」后后台拆分识别、按源文件可折叠树状展示（异常默认展开、全部正常默认折叠、保留手动状态）、
    处理完成停留本页并提供后续分流动作（查看已完成图纸 / 前往审核 / 按图号整理归档 / 查看失败原因）。
-2. 「导入历史图库」：严格只读关联历史 Excel 总账与历史图纸目录（不拆图、不修改原文件、不自动启动扫描），
+2. 「导入当前图库」：严格只读关联历史 Excel 总账与历史图纸目录（不拆图、不修改原文件、不自动启动扫描），
    记住上次导入路径与最近更新结果，仅点击「更新历史索引」后执行只读索引建立并支持跳转图纸查询。
 """
 
@@ -44,6 +44,7 @@ from apps.desktop.error_display import (
     friendly_error, friendly_exception, friendly_reasons, friendly_run_id, friendly_task_stage,
 )
 from apps.desktop.views.workers import DrawingProcessWorker, LedgerImportWorker
+from core.admission import ledger_index_subdirectory
 from core.agent import AgentExecutionReport, AgentTaskMode, AgentTaskRequest
 from core.database import ADMISSION_STATUS_APPROVED, ADMISSION_STATUS_FAILED
 from modules.drawing_organizer import format_single_type_display, organize_library_drawings
@@ -105,7 +106,7 @@ class _FailureDetailDialog(QDialog):
 
 
 class ImportPage(QWidget):
-    """统一「导入与整理」工作区（Tab 0: 导入新图纸 | Tab 1: 导入历史图库）。"""
+    """统一「导入与整理」工作区（Tab 0: 导入新图纸 | Tab 1: 导入当前图库）。"""
 
     split_finished = Signal(object)
     ledger_finished = Signal(object)
@@ -123,6 +124,7 @@ class ImportPage(QWidget):
         on_view_completed: Optional[Callable[[str], None]] = None,
         on_goto_review_batch: Optional[Callable[[str, Optional[int]], None]] = None,
         on_view_ledger_in_query: Optional[Callable[[], None]] = None,
+        on_configure_official_directory: Optional[Callable[[Path], None]] = None,
         file_opener: Optional[Callable[[Path], None]] = None,
         parent=None,
     ) -> None:
@@ -132,6 +134,7 @@ class ImportPage(QWidget):
         self.on_view_completed = on_view_completed
         self.on_goto_review_batch = on_goto_review_batch
         self.on_view_ledger_in_query = on_view_ledger_in_query
+        self.on_configure_official_directory = on_configure_official_directory
         self.file_opener = file_opener
 
         # Tab 0 状态
@@ -172,7 +175,7 @@ class ImportPage(QWidget):
         title = QLabel("图纸导入")
         title.setObjectName("PageTitle")
         sub = QLabel(
-            "集中完成新图纸拆分整理与历史总账只读建索；加入列表不会立即处理，仅点击开始按钮后运行。"
+            "集中完成新图纸拆分整理与当前总账只读建索；加入列表不会立即处理，仅点击开始按钮后运行。"
         )
         sub.setObjectName("MutedText")
         t_box.addWidget(title)
@@ -356,7 +359,7 @@ class ImportPage(QWidget):
         tn_lay.addWidget(res_card, 1)
         self.mode_tabs.addTab(tab_new, "导入新图纸")
 
-        # ================= Tab 1: 导入历史图库 =================
+        # ================= Tab 1: 导入当前图库 =================
         tab_hist = QWidget()
         th_lay = QVBoxLayout(tab_hist)
         th_lay.setContentsMargins(6, 10, 6, 6)
@@ -378,10 +381,11 @@ class ImportPage(QWidget):
 
         ex_row = QHBoxLayout()
         ex_row.setSpacing(8)
-        lbl_ex = QLabel("历史总账 Excel:")
+        lbl_ex = QLabel("当前总账 Excel:")
         lbl_ex.setFixedWidth(112)
+        lbl_ex.setToolTip("这是入库会写回的总账文件；建索引阶段只读，确认入库后会更新对应行。")
         self.ledger_excel_edit = QLineEdit()
-        self.ledger_excel_edit.setPlaceholderText("选择只读历史总账 .xls / .xlsx 文件...")
+        self.ledger_excel_edit.setPlaceholderText("选择当前总账 .xls / .xlsx（建索引只读，入库回写）...")
         btn_ex = QPushButton("浏览 Excel...")
         btn_ex.clicked.connect(self._browse_ledger_excel)
         ex_row.addWidget(lbl_ex)
@@ -402,6 +406,18 @@ class ImportPage(QWidget):
         dir_row.addWidget(btn_dir)
         cfg_lay.addLayout(dir_row)
 
+        official_row = QHBoxLayout()
+        self.official_destination_lbl = QLabel()
+        self.official_destination_lbl.setTextFormat(Qt.PlainText)
+        self.official_destination_lbl.setWordWrap(True)
+        self.configure_official_btn = QPushButton("用此文件夹作为正式入库目录…")
+        self.configure_official_btn.clicked.connect(self._configure_official_destination)
+        official_row.addWidget(self.official_destination_lbl, 1)
+        official_row.addWidget(self.configure_official_btn)
+        cfg_lay.addLayout(official_row)
+        self.ledger_excel_edit.textChanged.connect(self._refresh_official_destination)
+        self.ledger_dir_edit.textChanged.connect(self._refresh_official_destination)
+
         run_row = QHBoxLayout()
         run_row.setSpacing(10)
         self.update_ledger_btn = QPushButton("更新历史索引")
@@ -409,7 +425,7 @@ class ImportPage(QWidget):
         self.update_ledger_btn.setMinimumWidth(136)
         self.update_ledger_btn.clicked.connect(self.start_ledger_import)
 
-        self.goto_query_ledger_btn = QPushButton("前往图纸查询查看历史图库")
+        self.goto_query_ledger_btn = QPushButton("前往图纸查询查看当前图库")
         self.goto_query_ledger_btn.clicked.connect(self._handle_view_ledger_query)
 
         self.ledger_progress = QProgressBar()
@@ -424,7 +440,7 @@ class ImportPage(QWidget):
         run_row.addWidget(self.ledger_progress)
         cfg_lay.addLayout(run_row)
 
-        self.ledger_status_lbl = QLabel("尚未执行过历史总账索引建立；确认路径后请点击「更新历史索引」。")
+        self.ledger_status_lbl = QLabel("尚未执行过当前总账索引建立；确认路径后请点击「更新历史索引」。")
         self.ledger_status_lbl.setObjectName("MutedText")
         self.ledger_status_lbl.setWordWrap(True)
         cfg_lay.addWidget(self.ledger_status_lbl)
@@ -453,7 +469,7 @@ class ImportPage(QWidget):
         th_lay.addWidget(stat_card)
         th_lay.addStretch(1)
 
-        self.mode_tabs.addTab(tab_hist, "导入历史图库")
+        self.mode_tabs.addTab(tab_hist, "导入当前图库")
         root.addWidget(self.mode_tabs, 1)
 
     # ------------------------------------------------------------------
@@ -1262,13 +1278,13 @@ class ImportPage(QWidget):
             self.on_goto_review_batch(self._current_run_id, None)
 
     # ------------------------------------------------------------------
-    # Tab 1: 导入历史图库（严格只读、记忆路径、禁止自动启动解析）
+    # Tab 1: 导入当前图库（严格只读、记忆路径、禁止自动启动解析）
     # ------------------------------------------------------------------
 
     def _browse_ledger_excel(self) -> None:
         start = self.ledger_excel_edit.text().strip() or str(self.ctx.project_root)
         fp, _ = QFileDialog.getOpenFileName(
-            self, "选择历史总账 Excel", start, "Excel 文件 (*.xls *.xlsx *.xlsm)"
+            self, "选择当前总账 Excel", start, "Excel 文件 (*.xls *.xlsx *.xlsm)"
         )
         if fp:
             self.ledger_excel_edit.setText(fp)
@@ -1280,6 +1296,26 @@ class ImportPage(QWidget):
         if d:
             self.ledger_dir_edit.setText(d)
             self.ctx.db.set_state(self.STATE_KEY_LEDGER_DIR, d)
+
+    def _refresh_official_destination(self):
+        official = self.ctx.official_library_dir
+        folder = self.ledger_dir_edit.text().strip()
+        try:
+            selected = Path(folder).resolve() if folder and Path(folder).is_dir() else None
+            mismatch = ledger_index_subdirectory(official, self.ledger_excel_edit.text().strip(), selected)
+        except (OSError, ValueError):
+            selected = mismatch = None
+        text = f"当前正式入库目录  {official}"
+        if mismatch is not None:
+            text += "\n当前目录是历史图纸文件夹的上一级，请先改到历史图纸文件夹再入库。"
+        self.official_destination_lbl.setText(text)
+        self.configure_official_btn.setVisible(bool(
+            self.on_configure_official_directory and selected is not None and selected != official))
+
+    def _configure_official_destination(self):
+        folder = self.ledger_dir_edit.text().strip()
+        if self.on_configure_official_directory and folder and Path(folder).is_dir():
+            self.on_configure_official_directory(Path(folder).resolve())
 
     def _load_saved_ledger_info(self) -> None:
         """只从 SQLite 读取保存的路径与最近摘要——绝不在加载或切换时自动解析 Excel/目录。"""
@@ -1296,6 +1332,7 @@ class ImportPage(QWidget):
             self.ledger_excel_edit.setText(saved_excel)
         if saved_dir and not self.ledger_dir_edit.text().strip():
             self.ledger_dir_edit.setText(saved_dir)
+        self._refresh_official_destination()
 
         if latest:
             upd = str(latest.get("updated_at") or "")[:19].replace("T", " ")
@@ -1313,7 +1350,7 @@ class ImportPage(QWidget):
             )
             self.goto_query_ledger_btn.setEnabled(True)
         else:
-            self.ledger_summary_lbl.setText("暂无历史总账索引记录。")
+            self.ledger_summary_lbl.setText("暂无当前总账索引记录。")
             self.ledger_detail_lbl.setText("选择历史 Excel 总账与原始图纸目录后，点击「更新历史索引」开始只读建立索引。")
             self.goto_query_ledger_btn.setEnabled(False)
 
@@ -1323,9 +1360,9 @@ class ImportPage(QWidget):
         excel_path = self.ledger_excel_edit.text().strip()
         folder_path = self.ledger_dir_edit.text().strip()
         if not excel_path or not Path(excel_path).is_file():
-            self.ledger_status_lbl.setText("⚠ 请选择有效的 Excel 历史总账文件 (.xls/.xlsx)。")
+            self.ledger_status_lbl.setText("⚠ 请选择有效的 Excel 当前总账文件 (.xls/.xlsx)。")
             if self.isVisible():
-                QMessageBox.warning(self, "参数不完整", "请选择有效的 Excel 历史总账文件 (.xls/.xlsx)。")
+                QMessageBox.warning(self, "参数不完整", "请选择有效的 Excel 当前总账文件 (.xls/.xlsx)。")
             return False
         if not folder_path or not Path(folder_path).is_dir():
             self.ledger_status_lbl.setText("⚠ 请选择有效的历史图纸文件夹。")
@@ -1343,7 +1380,7 @@ class ImportPage(QWidget):
         self.ledger_status_lbl.setText("正在后台只读读取 Excel 与扫描历史图纸建立索引（原文件绝不改动）...")
         self.ctx.emit_event(
             "LEDGER_IMPORT_STARTED",
-            "开始更新历史图库索引",
+            "开始更新当前图库索引",
             extra={
                 "excel_path": excel_path,
                 "drawing_dir": folder_path,
@@ -1403,14 +1440,14 @@ class ImportPage(QWidget):
         self.ledger_progress.setVisible(False)
         stats = result.get("stats") or {}
         cache_hit = bool(result.get("cache_hit"))
-        completion = "总账索引命中缓存，已复用" if cache_hit else "历史图库索引更新完成，共读取"
+        completion = "总账索引命中缓存，已复用" if cache_hit else "当前图库索引更新完成，共读取"
         self.ledger_status_lbl.setText(
             f"✔ {completion} {stats.get('total_records', 0)} 条，"
             f"已匹配 {stats.get('matched_records', 0)} 条，截面图 {stats.get('images_extracted_count', 0)} 张。"
         )
         self.ctx.emit_event(
             "LEDGER_IMPORT_FINISHED",
-            "总账索引命中缓存" if cache_hit else "历史图库索引更新完成",
+            "总账索引命中缓存" if cache_hit else "当前图库索引更新完成",
             extra={
                 "total_records": stats.get("total_records", 0),
                 "matched_records": stats.get("matched_records", 0),
@@ -1440,7 +1477,7 @@ class ImportPage(QWidget):
         self._is_ledger_importing = False
         self.update_ledger_btn.setEnabled(True)
         self.ledger_progress.setVisible(False)
-        err_cn = friendly_error(err) or "请检查历史总账文件与图纸目录后重试"
+        err_cn = friendly_error(err) or "请检查当前总账文件与图纸目录后重试"
         self.ledger_status_lbl.setText(f"✖ 历史索引更新失败: {err_cn}")
         self.ctx.emit_event(
             "LEDGER_IMPORT_FAILED",

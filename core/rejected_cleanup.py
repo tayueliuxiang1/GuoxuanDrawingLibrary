@@ -68,7 +68,7 @@ class RejectedCleanupService:
             result.add(Path(section['path']).resolve())
         return result
 
-    def _assert_owned(self, path):
+    def _assert_owned(self, path, *, allow_official=False):
         raw_path = Path(path)
         if raw_path.is_symlink():
             raise PermissionError(f"文件为符号链接，禁止按拆分/缓存产物清理，保留此项: {raw_path}")
@@ -97,8 +97,9 @@ class RejectedCleanupService:
                 )
             )
         )
-        if (path.is_relative_to(self.official) or path.is_relative_to(self.root)
-                or not (managed_section or any(path.is_relative_to(p) for p in allowed))
+        allowed_roots = (*allowed, self.official) if allow_official else allowed
+        if (path.is_relative_to(self.root)
+                or not (managed_section or any(path.is_relative_to(p) for p in allowed_roots))
                 or path.suffix.lower() not in _EXTENSIONS):
             raise PermissionError(f"文件不属于可清理的拆分/缓存目录，保留此项: {path}")
 
@@ -113,7 +114,7 @@ class RejectedCleanupService:
         """一次读取全表与历史索引，形成整个清理批次的共享文件保护快照。
 
         原实现每组都重新 SELECT 全表、重新解析每行 metadata_json、重新查询四张
-        历史总账表；全选删除 N 组时重复 N 次。这里按路径计数，组间比较只需
+        当前总账表；全选删除 N 组时重复 N 次。这里按路径计数，组间比较只需
         本组贡献次数与全局次数：只有全部引用都来自本组的文件才允许清理。
         """
         row_paths = {}
@@ -125,14 +126,52 @@ class RejectedCleanupService:
             counts.update(paths)
             if row["source_file_path"]:
                 originals.add(Path(row["source_file_path"]).resolve())
-        ledger = set()
-        for table, column in (("ledger_file_links", "file_path"), ("ledger_unlinked_files", "file_path"),
-                              ("ledger_images", "asset_path"), ("ledger_records", "section_image_path")):
-            ledger.update(Path(r[0]).resolve() for r in conn.execute(f"SELECT {column} FROM {table}") if r[0])
+        ledger_files = Counter()
+        ledger_assets = set()
+        for table, column in (("ledger_file_links", "file_path"), ("ledger_unlinked_files", "file_path")):
+            ledger_files.update(Path(r[0]).resolve() for r in conn.execute(f"SELECT {column} FROM {table}") if r[0])
+        for table, column in (("ledger_images", "asset_path"), ("ledger_records", "section_image_path")):
+            ledger_assets.update(Path(r[0]).resolve() for r in conn.execute(f"SELECT {column} FROM {table}") if r[0])
         excel_linked = {int(r[0]) for r in conn.execute(
             "SELECT DISTINCT linked_drawing_id FROM excel_records WHERE linked_drawing_id IS NOT NULL")}
         return {"row_paths": row_paths, "counts": counts, "originals": originals,
-                "ledger": ledger, "excel_linked_ids": excel_linked}
+                "ledger": set(ledger_files) | ledger_assets, "ledger_file_counts": ledger_files,
+                "ledger_assets": ledger_assets, "excel_linked_ids": excel_linked}
+
+    @staticmethod
+    def _ledger_source_paths(conn, rows, library_id):
+        """列出当前图库最新总账中、只属于这些图号的总账原件及对应索引行。"""
+        from modules.drawing_identity import normalize_drawing_no
+
+        numbers = {normalize_drawing_no(row.get("drawing_no")) for row in rows}
+        numbers.discard("")
+        if not numbers:
+            return {}
+        imported = conn.execute(
+            "SELECT id FROM ledger_imports WHERE library_id=? ORDER BY id DESC LIMIT 1", (library_id,)
+        ).fetchone()
+        if not imported:
+            return {}
+        placeholders = ",".join("?" for _ in numbers)
+        result = {}
+        params = [imported["id"], *sorted(numbers)]
+        for row in conn.execute(
+            f"SELECT l.id, l.file_path FROM ledger_file_links l JOIN ledger_records r ON r.id=l.record_id "
+            f"WHERE r.import_id=? AND r.normalized_drawing_no IN ({placeholders})", params
+        ):
+            if not row["file_path"]:
+                continue
+            path = Path(row["file_path"]).resolve()
+            result.setdefault(path, {"links": [], "unlinked": []})["links"].append(int(row["id"]))
+        for row in conn.execute(
+            f"SELECT id, file_path, detected_drawing_no FROM ledger_unlinked_files WHERE import_id=?",
+            (imported["id"],)
+        ):
+            if not row["file_path"] or normalize_drawing_no(row["detected_drawing_no"]) not in numbers:
+                continue
+            path = Path(row["file_path"]).resolve()
+            result.setdefault(path, {"links": [], "unlinked": []})["unlinked"].append(int(row["id"]))
+        return result
 
     @staticmethod
     def _drop_protected_rows(protection, rows):
@@ -163,7 +202,7 @@ class RejectedCleanupService:
         return paths
 
     def _paths(self, rows, all_rows, conn, extra_candidates=(), protection=None, verify_content=True,
-               manifest_cache=None):
+               manifest_cache=None, ledger_cleanup=None, own_originals=()):
         ids = {r["id"] for r in rows}
         uids = {r["unit_id"] for r in rows if r["unit_id"]}
         candidates = set()
@@ -210,12 +249,24 @@ class RejectedCleanupService:
         candidates.update(Path(path).resolve() for path in extra_candidates)
         files = []
         for path in sorted(candidates):
-            if path in protected or (protection is not None and (
-                path in protection["ledger"] or path in protection["originals"]
-                or protection["counts"].get(path, 0) > group_counts.get(path, 0)
-            )):
+            ledger_owned = ledger_cleanup.get(path) if ledger_cleanup else None
+            ledger_refs = len(ledger_owned["links"]) + len(ledger_owned["unlinked"]) if ledger_owned else 0
+            if protection is None:
+                shared_ledger = path in protected
+                own_original = False
+            else:
+                shared_ledger = (
+                    path in protection["ledger_assets"]
+                    or protection["ledger_file_counts"].get(path, 0) > ledger_refs
+                )
+                own_original = path in own_originals
+            shared_row = (protection is not None
+                          and protection["counts"].get(path, 0) > group_counts.get(path, 0))
+            if ((path in protected and not own_original) or shared_ledger or shared_row or (
+                    protection is not None and path in protection["originals"]
+                    and not own_original and not ledger_owned)):
                 raise PermissionError(f"文件与原图/其他记录/历史索引共享，已保留: {path.name}")
-            self._assert_owned(path)
+            self._assert_owned(path, allow_official=bool(ledger_owned or path in own_originals))
             if path.exists():
                 if not path.is_file():
                     raise PermissionError(f"目标不是普通文件: {path}")
@@ -398,9 +449,14 @@ class RejectedCleanupService:
         protection = self._current_protection(conn, batch) if batch is not None else None
         all_rows = [dict(r) for r in conn.execute("SELECT * FROM drawings")] if protection is None else []
         isolated = [item["src"] for item in plan["files"]]
+        ledger_cleanup = {
+            Path(path).resolve(): ids for path, ids in (plan.get("ledger_cleanup") or {}).items()
+        }
         self._paths(plan["rows"], all_rows, conn, [*plan.get("extra_candidates", ()), *isolated],
                     protection=protection, verify_content=False,
-                    manifest_cache=batch["manifests"] if batch is not None else None)
+                    manifest_cache=batch["manifests"] if batch is not None else None,
+                    ledger_cleanup=ledger_cleanup,
+                    own_originals={Path(p).resolve() for p in plan.get("own_originals") or ()})
         if any(Path(item["src"]).exists() for item in plan["files"]):
             raise admission.AdmissionRecoveryError("清理期间源路径被重新占用，禁止删除或覆盖")
         plan["history"] = [dict(r) for r in conn.execute(
@@ -415,6 +471,11 @@ class RejectedCleanupService:
         conn.execute("INSERT INTO system_state(key,value,updated_at) VALUES (?,?,?)",
                      (state_key, json.dumps(plan, ensure_ascii=False), now))
         conn.execute(f"DELETE FROM drawings WHERE id IN ({','.join('?' for _ in ids)})", ids)
+        for refs in ledger_cleanup.values():
+            for link_id in refs.get("links", ()):
+                conn.execute("DELETE FROM ledger_file_links WHERE id=?", (link_id,))
+            for unlinked_id in refs.get("unlinked", ()):
+                conn.execute("DELETE FROM ledger_unlinked_files WHERE id=?", (unlinked_id,))
 
     def clear_blocked_run(self, library_id, agent_run_id):
         """显式清理一个已停止的 review_blocked 批次及其专属拆分产物/缓存。"""
@@ -540,13 +601,25 @@ class RejectedCleanupService:
         return (row["admission_status"] == "void" and row["void_status"] == "void"
                 and row["review_status"] == "void" and not row["official_file_path"])
 
-    def clear_void_groups(self, library_id, expected_versions, *, progress_cb=None, backup_root=None):
+    def ledger_sources_for_ids(self, library_id, drawing_ids):
+        """作废会删除总账索引行；必须在退库前先记下本组对应的总账原件。"""
+        with self.db.connect() as conn:
+            placeholders = ",".join("?" for _ in drawing_ids)
+            rows = [dict(r) for r in conn.execute(
+                f"SELECT * FROM drawings WHERE library_id=? AND id IN ({placeholders})",
+                [library_id, *drawing_ids])]
+            return self._ledger_source_paths(conn, rows, library_id)
+
+    def clear_void_groups(self, library_id, expected_versions, *, progress_cb=None, backup_root=None,
+                          include_ledger_sources=False, ledger_cleanup=None):
         """Delete only fully confirmed void groups listed in the confirmation."""
         if not expected_versions:
             raise UserFacingError("没有确认要删除的记录")
         return self.clear_all(library_id, selected_ids=set(expected_versions),
                               expected_versions=expected_versions, expected_status="void", void_only=True,
-                              progress_cb=progress_cb, backup_root=backup_root)
+                              progress_cb=progress_cb, backup_root=backup_root,
+                              include_ledger_sources=include_ledger_sources,
+                              ledger_cleanup=ledger_cleanup)
 
     def _backup_cleanup(self, plan, backup_root):
         path = Path(backup_root) / 'drawing-removals' / plan['id']
@@ -568,7 +641,8 @@ class RejectedCleanupService:
         return str(path)
 
     def clear_all(self, library_id, *, selected_ids=None, expected_versions=None, expected_status=None,
-                  progress_cb=None, void_only=False, backup_root=None):
+                  progress_cb=None, void_only=False, backup_root=None, include_ledger_sources=False,
+                  ledger_cleanup=None):
         if library_id is None:
             raise UserFacingError("请先选择当前图库")
         result = {"deleted_records": 0, "deleted_files": 0, "pending_files": 0, "skipped": []}
@@ -623,8 +697,17 @@ class RejectedCleanupService:
                             raise PermissionError("图组含未驳回成员，已保留整个图组")
                     elif any(r["id"] not in selected_ids or r["library_id"] != library_id for r in rows):
                         raise PermissionError("图组未完整勾选，已保留整个图组，请显示并勾选全部关联成员")
+                    if ledger_cleanup is None:
+                        ledger_cleanup = (self._ledger_source_paths(conn, rows, library_id)
+                                          if include_ledger_sources else {})
+                    own_originals = {
+                        Path(r["source_file_path"]).resolve() for r in rows if r.get("source_file_path")
+                    } if include_ledger_sources else set()
                     files = self._paths(rows, [], None, protection=self._current_protection(conn, batch),
-                                        manifest_cache=batch["manifests"])
+                                        manifest_cache=batch["manifests"],
+                                        extra_candidates=list(ledger_cleanup),
+                                        ledger_cleanup=ledger_cleanup,
+                                        own_originals=own_originals)
                     self._progress(progress_cb, start_pct + span // 4,
                                    f"第 {handled} 组已核对 {len(files)} 份文件")
                     ids = [r["id"] for r in rows]
@@ -642,6 +725,10 @@ class RejectedCleanupService:
                             "sandbox": str(self.sandbox), "state": "prepared", "created_at": utc_now_iso(),
                             "operator": getpass.getuser(), "machine": platform.node(),
                             "rows": rows, "history": history, "files": files,
+                            "ledger_cleanup": {
+                                str(path): ids for path, ids in ledger_cleanup.items()
+                            },
+                            "own_originals": [str(p) for p in own_originals],
                             "selected_cleanup": selected_ids is not None}
                     self._write(plan)
                     try:

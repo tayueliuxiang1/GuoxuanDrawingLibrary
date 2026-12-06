@@ -78,6 +78,9 @@ def remove_groups(db, library_id, groups, *, cleanup, official, pending, guard,
                 progress(f'正在退库 {number}…')
             drawing_id = group['drawing_id']
             members = service.group(drawing_id)
+            # 作废会删除总账索引行，所以总账原件必须在退库前先定位。
+            ledger_sources = (cleanup.ledger_sources_for_ids(
+                library_id, [r['id'] for r in members]) if backup_root is not None else {})
             if any(r['library_id'] != library_id or r['admission_status'] != 'approved' for r in members):
                 raise UserFacingError('图组已不再属于当前图库的正式记录，请刷新')
             voided = service.execute('void', drawing_id, official=official, pending=pending,
@@ -95,7 +98,9 @@ def remove_groups(db, library_id, groups, *, cleanup, official, pending, guard,
                 if {r['id'] for r in after} != set(group['versions']):
                     raise UserFacingError('图组成员已在退库后变化，不能继续清除')
                 deleted = cleanup.clear_void_groups(library_id, {r['id']: r['version'] for r in after},
-                                                    backup_root=backup_root)
+                                                    backup_root=backup_root,
+                                                    include_ledger_sources=backup_root is not None,
+                                                    ledger_cleanup=ledger_sources)
                 result['deleted'] += deleted['deleted_records']
                 result['backups'].extend(deleted['backups'])
                 result['skipped'].extend(f"{number}：已退库，清除未完成。{item['reason']}" for item in deleted['skipped'])

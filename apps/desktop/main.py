@@ -65,11 +65,17 @@ def create_application(
         else:
             translator.deleteLater()
 
-    app.setStyle("Fusion")
-    font = app.font()
-    font.setFamilies(["Microsoft YaHei", "PingFang SC", "Segoe UI"])
-    app.setFont(font)
-    app.setStyleSheet(LIGHT_WORKBENCH_QSS)
+    # 样式、字体与翻译一样对整个 QApplication 只需应用一次。重复应用会让 Qt 重新
+    # polish 进程内所有存活控件——包括已关闭但未销毁的旧主窗口（每次构造约留 15 个
+    # 顶层控件）。同一进程里多次调用 create_application（GUI 自动化测试、嵌入式复用）
+    # 时，这段代价随窗口数线性增长，实测 12 次构造后单次设样式已从 0.01s 涨到 4.5s+。
+    if not app.property("gdl_workbench_theme_applied"):
+        app.setStyle("Fusion")
+        font = app.font()
+        font.setFamilies(["Microsoft YaHei", "PingFang SC", "Segoe UI"])
+        app.setFont(font)
+        app.setStyleSheet(LIGHT_WORKBENCH_QSS)
+        app.setProperty("gdl_workbench_theme_applied", True)
     _report("正在初始化数据库…")
 
     ctx.emit_event(
@@ -103,7 +109,7 @@ def create_application(
             _env_lines = format_setup_probe_lines(collect_environment_report(ctx.settings))
         except Exception:
             _env_lines = None
-        # 正式入库目录与历史总账默认指向桌面（兼容 OneDrive 重定向）
+        # 正式入库目录与当前总账默认指向桌面（兼容 OneDrive 重定向）
         _desktop = ctx.project_root.parent  # 兜底，下面会优先用真实桌面
         try:
             _desk = Path.home() / "Desktop"

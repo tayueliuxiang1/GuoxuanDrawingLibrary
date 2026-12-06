@@ -194,11 +194,13 @@ class TestReviewPageRuleIntegrationAndGate:
 
         # Mock 用户在弹出弹窗时点击 No (拒绝强行入库)
         called = {"box_shown": False}
-        def mock_warning(*args, **kwargs):
+        def mock_verification(*args, **kwargs):
             called["box_shown"] = True
-            return QMessageBox.StandardButton.No
+            return False
 
-        monkeypatch.setattr(QMessageBox, "warning", mock_warning)
+        monkeypatch.setattr(
+            "apps.desktop.views.workflow_actions.confirm_verification", mock_verification
+        )
 
         # 触发确认入库
         ret = review_page.confirm_and_save()
@@ -221,11 +223,13 @@ class TestReviewPageRuleIntegrationAndGate:
         review_page.rule_card.set_results(err_res)
 
         called = {"box_shown": False}
-        def mock_warning(*args, **kwargs):
+        def mock_verification(*args, **kwargs):
             called["box_shown"] = True
-            return QMessageBox.StandardButton.Yes
+            return True
 
-        monkeypatch.setattr(QMessageBox, "warning", mock_warning)
+        monkeypatch.setattr(
+            "apps.desktop.views.workflow_actions.confirm_verification", mock_verification
+        )
 
         save_called = {"called": False}
         monkeypatch.setattr(review_page, "save_information", lambda *a, **k: save_called.update({"called": True}) or True)

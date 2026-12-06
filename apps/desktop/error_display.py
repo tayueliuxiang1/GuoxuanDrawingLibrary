@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 from pathlib import Path
 from typing import Any, Optional
@@ -409,6 +410,61 @@ def friendly_run_id(run_id: Optional[str]) -> str:
     """界面上不再暴露 agt_xxx 内部批次号。"""
     rid = str(run_id or "").strip()
     return "当前批次" if rid else ""
+
+
+def explain_failure(reason: str, *, next_step: str = "") -> str:
+    """把一条失败原因整理成「发生了什么 / 原因 / 下一步」纯文本三段式。
+
+    技术细节仍由日志与审计保留，这里只展示操作员能直接行动的信息。
+    """
+    raw = html.unescape(str(reason or "")).strip()
+    if not raw:
+        return ""
+    # DISPIMG 的内部 ID 和单元格坐标属于排查细节，摘要里换成业务语义。
+    raw = re.sub(r"=?DISPIMG\(\s*['\"][^'\"]+['\"]\s*,\s*\d+\s*\)",
+                 "DISPIMG(截面图)", raw)
+    raw = re.sub(r"Sheet\d*![A-Z]+\d+", "截面图单元格", raw)
+    lowered = raw.lower()
+    if any(token in raw for token in ("没有同类别旧版本", "新增角色")):
+        cause = "当前文件类别在库里没有可替换的旧版本。"
+        step = next_step or "这类文件应按「新增角色」走普通入库，不要点替换。"
+    elif "没有可恢复的旧版本记录" in raw:
+        cause = "这次替换只把库里没有记录的同名旧图移进了归档，没有生成可回退的旧版本。"
+        step = next_step or "到「已替换文档」按归档文件名手工取回；之后再替换就会留下可恢复的旧版本。"
+    elif any(token in raw for token in ("替换需要唯一同模具编号", "不追加或猜测目标")):
+        cause = "总账里这个模具编号不是唯一一行（0 行或多行），替换无法确定该改哪一行。"
+        step = next_step or "到「当前总账」按模具编号查找：没有就重新导入索引；多行先核对归属再重试。"
+    elif any(token in raw for token in ("多条同图号", "多条记录", "总账重号", "重号归属", "ambiguous")):
+        cause = "同一图号在总账中存在多行，程序无法判断哪一行属于当前图纸。"
+        step = next_step or "到「当前总账」核对归属后，回到本页重试。"
+    elif any(token in raw for token in ("旧单元格内容变化", "禁止写回")):
+        cause = "当前 Excel 与建索引时记录的内容不一致，程序按安全规则拒绝覆盖。"
+        step = next_step or "关闭 Excel 后重新导入当前总账，确认是最新版再重试。"
+    elif any(token in raw for token in ("规则冲突", "工程规则", "MAT-", "ID-", "VOID-", "ROLE-")):
+        cause = "图纸信息与总账或工程规则不一致，继续入库会写错总账。"
+        step = next_step or "核对右侧冲突项，确认无误后按提示放行。"
+    elif any(token in raw for token in ("缺失", "找不到", "文件不存在", "not found")):
+        cause = "关联的文件位置发生变化或文件已被移走。"
+        step = next_step or "检查正式库/暂存目录中的对应文件后重试。"
+    elif any(token in raw for token in ("占用", "权限", "拒绝访问", "locked", "permission")):
+        cause = "文件正被 Excel/CAD 等程序占用，或当前账号没有写入权限。"
+        step = next_step or "关闭占用该文件的程序后重试。"
+    elif any(token in raw for token in ("总账", "excel", "xls", "写回")):
+        cause = "原 Excel 总账无法在当前状态下安全写回。"
+        step = next_step or "确认总账未被其他程序打开，再重试。"
+    elif lowered.startswith("inconclusive") or "无法判断" in raw:
+        cause = "证据不足，程序按安全规则拒绝自动放行。"
+        step = next_step or "补充人工核对后再提交。"
+    else:
+        cause = "当前操作未满足安全或业务规则。"
+        step = next_step or "按下方提示修正输入后重试；技术详情已写入日志。"
+
+    # 界面层按纯文本展示，不做 HTML 转义，避免把 ' / " 显示成 &#x27; / &quot;。
+    return (
+        f"发生了什么：{raw}\n"
+        f"原因：{cause}\n"
+        f"下一步：{step}"
+    )
 
 
 def friendly_exception(exc: BaseException | None) -> str:

@@ -6,6 +6,9 @@ from collections import Counter
 from itertools import groupby
 from pathlib import Path
 
+from core.com_teardown import release_com_app, safe_gc_collect, safe_uninitialize
+from modules.ledger_linker import compare_embedded_picture_manifests, embedded_picture_manifest
+
 
 def shifted_snapshot(sheets, sheet_name, row):
     """Snapshot coordinates are zero based; ledger receipts are one based."""
@@ -108,7 +111,8 @@ def _same_pictures(expected, actual):
     return not +extra
 
 
-def _verify_saved_workbook_structure(expected, after, before_streams, after_streams, *, removed_pictures=0):
+def _verify_saved_workbook_structure(expected, after, before_streams, after_streams, *, removed_pictures=0,
+                                     picture_manifest_diff=None):
     expected_names = [name for name, _, _ in expected]
     actual_names = [name for name, _, _ in after]
     problems = []
@@ -119,7 +123,13 @@ def _verify_saved_workbook_structure(expected, after, before_streams, after_stre
         if name not in after_streams:
             problems.append(f"总账私有流 {name} 消失（原 {len(before_streams[name])} 字节）")
         elif name not in before_streams:
-            problems.append(f"总账新增私有流 {name}（{len(after_streams[name])} 字节）")
+            if picture_manifest_diff and picture_manifest_diff.get('same'):
+                # WPS may add a private stream while rewriting metadata; real pictures are unchanged.
+                allowed_change = {"stream": name, "before_bytes": 0,
+                                  "after_bytes": len(after_streams[name]),
+                                  "reason": "embedded pictures unchanged"}
+            else:
+                problems.append(f"总账新增私有流 {name}（{len(after_streams[name])} 字节）")
         elif before_streams[name] != after_streams[name]:
             before_size, after_size = len(before_streams[name]), len(after_streams[name])
             if (name == "ETExtData" and removed_pictures == 1 and 0 < after_size < before_size
@@ -127,6 +137,10 @@ def _verify_saved_workbook_structure(expected, after, before_streams, after_stre
                 # WPS can shrink this stream after removing a regular row picture.
                 # The caller still verifies all surviving pictures and cells.
                 allowed_change = {"stream": name, "before_bytes": before_size, "after_bytes": after_size}
+            elif picture_manifest_diff and picture_manifest_diff.get('same'):
+                # WPS rewrote private stream bytes without changing any real embedded picture.
+                allowed_change = {"stream": name, "before_bytes": before_size, "after_bytes": after_size,
+                                  "reason": "embedded pictures unchanged"}
             else:
                 problems.append(f"总账私有流 {name} 内容变化（{before_size} → {after_size} 字节）")
     if problems:
@@ -140,6 +154,7 @@ def delete_native_xls_row(path, sheet_name, row, number):
     import win32com.client
 
     before, streams = ledger.snapshot(path)
+    before_picture_manifest = embedded_picture_manifest(path)
     probe = [None] * 15
     probe[2] = number
     _, edits, values, _ = ledger.replacement_values(before, probe)
@@ -255,27 +270,40 @@ def delete_native_xls_row(path, sheet_name, row, number):
             except Exception:
                 pass
             scratch = None
-        gc.collect()
+        safe_gc_collect()
         if app is not None:
-            try:
-                app.Quit()
-            except Exception:
-                pass
-            app = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+            release_com_app(app)
+        safe_gc_collect()
+        safe_uninitialize(pythoncom)
     after, new_streams = ledger.snapshot(path)
+    picture_manifest_diff = compare_embedded_picture_manifests(
+        before_picture_manifest, embedded_picture_manifest(path))
     stream_change = _verify_saved_workbook_structure(
         expected, after, streams, new_streams, removed_pictures=removed_pictures,
+        picture_manifest_diff=picture_manifest_diff,
     )
     actual_pictures, _ = _pictures(path)
     if not _same_pictures(expected_pictures, actual_pictures):
         raise ValueError('其他历史图片内容或锚点发生变化，作废未提交')
+    # 只比业务内容（类型+值）与合并区域：WPS 保存时会重写字体族/字符集等格式属性，
+    # 那是它自己的规范化行为，不是「历史单元格被改动」。格式漂移单独计数留痕。
+    format_drift = 0
     for (name, cells, merges), (new_name, new_cells, new_merges) in zip(expected, after):
-        if name != new_name or cells != new_cells or sorted(merges) != sorted(new_merges):
+        if name != new_name or sorted(merges) != sorted(new_merges):
             raise ValueError('其他历史单元格或合并区域发生变化，作废未提交')
+        keys = set(cells) | set(new_cells)
+        for key in keys:
+            old_cell, new_cell = cells.get(key), new_cells.get(key)
+            if (old_cell or (None, None))[:2] != (new_cell or (None, None))[:2]:
+                raise ValueError('其他历史单元格内容发生变化，作废未提交')
+            if old_cell is not None and new_cell is not None and old_cell != new_cell:
+                format_drift += 1
     receipt = dict(sheet=sheet_name, row=row, mould_number=values[2], row_deleted=True,
                    sequence_updates=sequences)
+    if format_drift:
+        receipt["cell_format_drift"] = format_drift
     if stream_change is not None:
         receipt["private_stream_change"] = stream_change
+    if picture_manifest_diff and not picture_manifest_diff['same']:
+        receipt['embedded_picture_change'] = picture_manifest_diff
     return receipt

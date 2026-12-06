@@ -8,7 +8,7 @@ import shutil
 import sqlite3
 import uuid
 
-from core.admission import AdmissionService
+from core.admission import AdmissionService, numbered_archive_root
 from core.hashing import sha256_file
 from core.sqlite_access import open_database
 from modules.ledger_admission import ledger_mutex,workbook_lock
@@ -33,7 +33,9 @@ class LibraryBackupService:
     def create(self,destination,progress=None):
         progress=progress or (lambda text:None)
         destination=Path(destination).expanduser().resolve()
-        roots=[self.official,self.pending,self.official.parent/'VersionArchive',self.sandbox,self.admission.journal_dir]
+        legacy_archive = self.official.parent / 'VersionArchive'
+        numbered_archive = numbered_archive_root(self.official)
+        roots=[self.official,self.pending,legacy_archive,numbered_archive,self.sandbox,self.admission.journal_dir]
         if any(destination.is_relative_to(root) for root in roots):
             raise ValueError('备份目标必须位于业务数据目录之外，建议另一块磁盘')
         if self.guard:self.guard.assert_writable(destination,operation='library_backup')
@@ -96,7 +98,8 @@ class LibraryBackupService:
             sources={path for path in sources if str(path) not in database_files}
             mappings=[(self.admission.journal_dir,'Data/Database/'+self.admission.journal_dir.name),
                       (self.official,'Data/OfficialLibrary'),(self.pending,'Data/PendingReview'),
-                      (self.official.parent/'VersionArchive','Data/VersionArchive'),(self.sandbox,'Data/Sandbox')]
+                      (legacy_archive,'Data/VersionArchive'),(numbered_archive,'Data/已替换文档'),
+                      (self.sandbox,'Data/Sandbox')]
             if self.logs:mappings.insert(0,(self.logs,'Data/Logs'))
             manifest={'schema':1,'created_at':datetime.now(timezone.utc).isoformat(),'database_source':str(self.db.db_path.resolve()),
                       'database_sha256':sha256_file(database),'root_mappings':[], 'files':[],'missing_files':[]}

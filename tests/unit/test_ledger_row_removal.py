@@ -64,6 +64,15 @@ def test_void_structure_reports_sheet_changes_with_equal_counts():
         _verify_saved_workbook_structure(expected, [("Renamed", {}, [])], {}, {})
 
 
+def test_void_accepts_wps_stream_rewrite_when_embedded_pictures_are_unchanged():
+    sheets = [("Sheet1", {}, [])]
+    before = {"ETCellImageData": b"a" * 682, "ETExtData": b"meta-a"}
+    after = {"ETCellImageData": b"b" * 682, "ETExtData": b"meta-b"}
+    diff = {"same": True, "before_count": 1, "after_count": 1, "missing": [], "added": []}
+    assert _verify_saved_workbook_structure(sheets, sheets, before, after,
+                                            picture_manifest_diff=diff)["reason"] == "embedded pictures unchanged"
+
+
 def test_void_records_wps_metadata_shrink_after_one_verified_picture_is_removed():
     sheets = [("Sheet1", {}, [])]
     before = {"ETExtData": b"a" * 682}

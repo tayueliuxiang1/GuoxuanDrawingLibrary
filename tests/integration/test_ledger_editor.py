@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 import xlrd
 
+from core.com_teardown import release_com_app, safe_uninitialize
 from core.database import DatabaseManager
 from core.hashing import sha256_file
 from core.ledger_editor import LedgerEditorService
@@ -53,8 +54,8 @@ def native_workbook(path):
         book.SaveAs(str(path),FileFormat=56);book.Close(False);book=sheet=anchor=None
     finally:
         if book is not None:book.Close(False)
-        if app is not None:app.Quit()
-        app=None;pythoncom.CoUninitialize()
+        release_com_app(app)
+        safe_uninitialize(pythoncom)
 
 
 def test_native_row_edit_append_and_database_failure_rollback(tmp_path,isolated_workspace,ledger_save_confirmation):
@@ -199,8 +200,8 @@ def test_native_row_edit_append_and_database_failure_rollback(tmp_path,isolated_
         book.Close(False);book=None
     finally:
         if book is not None:book.Close(False)
-        if app is not None:app.Quit()
-        pythoncom.CoUninitialize()
+        release_com_app(app)
+        safe_uninitialize(pythoncom)
 
 
 def test_blocked_information_is_draft_and_never_admitted(tmp_path):

@@ -85,6 +85,9 @@ def test_void_dialog_displays_specific_business_error(monkeypatch):
         _is_processing=False, _selection_loading=False,
         _current_drawing_id=1, _current_review_status="confirmed",
         _current_drawing_version=2, _current_group_versions={1: 2},
+        _current_void_status="valid",
+        void_status_combo=SimpleNamespace(currentData=lambda: "valid"),
+        _set_review_actions_enabled=lambda *args, **kwargs: None,
         ctx=SimpleNamespace(
             db=SimpleNamespace(
                 get_drawing_group=lambda _: [

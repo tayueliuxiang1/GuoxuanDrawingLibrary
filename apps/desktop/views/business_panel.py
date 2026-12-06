@@ -230,7 +230,7 @@ class BusinessFieldsPanel(QWidget):
         self.diff = QTextEdit()
         self.diff.setReadOnly(True)
         self.diff.setMaximumHeight(100)
-        self.diff.setPlaceholderText('修改后可查看字段差异；仅保存按钮会写入。')
+        self.diff.setPlaceholderText('修改内容在此预览；只有保存按钮会写入。')
         self.diff.hide()
         layout.addWidget(self.diff)
         self.clear()
@@ -387,7 +387,7 @@ class BusinessFieldsPanel(QWidget):
         self._set_notice('尚未关联原 Excel，正式信息保存前需导入总账。'
                          if not is_draft and not state.get('target') else '')
         if conflict:
-            self._set_notice('图纸或原 Excel 已变化；旧草稿保留但未自动覆盖，查看字段差异可核对。')
+            self._set_notice('图纸或原 Excel 已变化；旧草稿保留但未自动覆盖，请核对右侧字段后保存。')
         self.re_evaluate()
         self.ready_changed.emit(True)
 
@@ -433,7 +433,7 @@ class BusinessFieldsPanel(QWidget):
             self._set_notice(friendly_exception(exc))
             return False
 
-    def save(self, *, on_success=None, is_countersigned=None):
+    def save(self, *, on_success=None, is_countersigned=None, show_feedback=True):
         try:
             values = self.values()
             state, key = self.state, self.key
@@ -455,8 +455,13 @@ class BusinessFieldsPanel(QWidget):
                 if key == self.key:
                     self._initial = self._texts()
                     msg = '已保存人工草稿。' if result.get('draft') else '已保存并同步原 Excel。'
-                    self._set_notice(msg)
-                    show_toast(self, msg)
+                    #  chained save（草稿→正式入库）的最终状态交给调用方发布，
+                    #  否则草稿的绿色成功提示会和后续入库失败提示同时出现。
+                    if show_feedback:
+                        self._set_notice(msg)
+                        show_toast(self, msg)
+                    else:
+                        self._set_notice('')
                 self.saved.emit(result)
                 if on_success:
                     on_success(result)

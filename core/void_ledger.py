@@ -64,7 +64,9 @@ def _check_missing_index(conn, rows, part):
         'JOIN ledger_imports i ON i.id=r.import_id WHERE r.sheet_name=? AND r.row_index=?',
         (part['sheet'], part['row'])).fetchall()
     matching = [record for record in records if _same_workbook(record['workbook_path'], part['target'])]
-    owned = {os.path.normcase(str(Path(r['official_file_path']).resolve())) for r in rows}
+    # 总账原件与正式库文件一视同仁：两者都算本图组拥有的索引关联。
+    owned = {os.path.normcase(str(Path(value).resolve())) for r in rows
+             for value in (r['official_file_path'], r['source_file_path']) if value}
     for record in matching:
         if record['normalized_drawing_no'] != part['number']:
             raise ValueError('总账索引原位置已指向另一图号，请先核对')

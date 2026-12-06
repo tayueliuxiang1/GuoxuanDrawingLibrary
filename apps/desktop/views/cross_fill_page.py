@@ -325,11 +325,11 @@ class CrossFillPage(QWidget):
         self.lib_val_combo.setMinimumWidth(130)
         self.lib_val_combo.setMinimumHeight(28)
 
-        self.include_ledger_check = QCheckBox("包含历史总账索引（默认勾选）")
+        self.include_ledger_check = QCheckBox("包含当前总账索引（默认勾选）")
         self.include_ledger_check.setObjectName("MutedText")
         self.include_ledger_check.setChecked(True)
         self.include_ledger_check.setMinimumHeight(28)
-        self.include_ledger_check.setToolTip("勾选后同时读取历史总账索引；重复图号优先采用正式入库图纸")
+        self.include_ledger_check.setToolTip("勾选后同时读取当前总账索引；重复图号优先采用正式入库图纸")
 
         self.lib_count_label = QLabel("可用图库记录：0 条")
         self.lib_count_label.setObjectName("MutedText")
@@ -347,7 +347,7 @@ class CrossFillPage(QWidget):
         lay.addLayout(row)
 
         note = QLabel(
-            "优先读取已入库且未作废的图纸；勾选历史总账索引后追加有效总账行，尺寸字段复用图库只读查询仓库的解析结果。"
+            "优先读取已入库且未作废的图纸；勾选当前总账索引后追加有效总账行，尺寸字段复用图库只读查询仓库的解析结果。"
         )
         note.setObjectName("MutedText")
         note.setWordWrap(True)
@@ -882,7 +882,7 @@ class CrossFillPage(QWidget):
     # ------------------------------------------------------------------
 
     def _valid_ledger_rows(self) -> List[Dict[str, Any]]:
-        """读取当前图库最近一次历史总账索引中的有效行（复用只读查询仓库）。"""
+        """读取当前图库最近一次当前总账索引中的有效行（复用只读查询仓库）。"""
         from core.query_repository import ledger_overviews
 
         latest = next(
@@ -903,7 +903,7 @@ class CrossFillPage(QWidget):
         ]
 
     def refresh(self) -> None:
-        """刷新可用记录数：已入库图纸 +（可选）历史总账索引，切换勾选即时生效。"""
+        """刷新可用记录数：已入库图纸 +（可选）当前总账索引，切换勾选即时生效。"""
         try:
             with self.ctx.db.connect() as conn:
                 drawing_count = int(
@@ -919,7 +919,7 @@ class CrossFillPage(QWidget):
             total = drawing_count + ledger_count
             self.lib_count_label.setText(f"可用图库记录：{total} 条")
             self.lib_count_label.setToolTip(
-                f"已入库图纸 {drawing_count} 条；历史总账索引 {ledger_count} 条"
+                f"已入库图纸 {drawing_count} 条；当前总账索引 {ledger_count} 条"
                 + ("（未计入）" if not self.include_ledger_check.isChecked() else "")
             )
         except Exception as exc:

@@ -205,6 +205,7 @@ class MainWindow(QMainWindow):
             on_view_completed=self._handle_view_import_batch,
             on_goto_review_batch=self._handle_goto_review_batch,
             on_view_ledger_in_query=self._handle_view_ledger_query,
+            on_configure_official_directory=self._configure_official_directory,
         )
         self.review_page = ReviewPage(
             self.ctx,
@@ -326,6 +327,13 @@ class MainWindow(QMainWindow):
         self._dirty_pages.discard(page_key)
         self._last_refresh_at[page_key] = time.monotonic()
 
+    def _configure_official_directory(self, folder: Path) -> None:
+        self.navigate_to("settings", refresh=False)
+        self.settings_page.settings_tabs.setCurrentIndex(0)
+        self.settings_page.load_from_settings()
+        self.settings_page.official_library_edit.setText(str(folder))
+        self.settings_page.settings_status_lbl.setText("核对正式入库目录后，请点击保存。")
+
     def _on_top_search(self) -> None:
         keyword = self.global_search_edit.text().strip()
         if keyword:
@@ -377,10 +385,10 @@ class MainWindow(QMainWindow):
         )
 
     def _handle_goto_ledger(self) -> None:
-        """从审核页入库引导跳转到导入页的「导入历史图库」页签。"""
+        """从审核页入库引导跳转到导入页的「导入当前图库」页签。"""
         self.navigate_to("import", refresh=False)
         try:
-            # 历史图库是第二个页签（见 ImportPage.mode_tabs）
+            # 当前图库是第二个页签（见 ImportPage.mode_tabs）
             self.import_page.mode_tabs.setCurrentIndex(1)
         except Exception:
             pass

@@ -1,4 +1,4 @@
-"""桌面端后台工作线程（复用现有 Agent 入口与历史总账引擎，避免阻塞 GUI 主线程）。"""
+"""桌面端后台工作线程（复用现有 Agent 入口与当前总账引擎，避免阻塞 GUI 主线程）。"""
 
 from __future__ import annotations
 
@@ -327,7 +327,7 @@ class VoidWorker(CleanupWorker):
     """Use the bounded progress worker with BatchVoidService; no file deletion."""
 
 class LedgerImportWorker(QThread):
-    """在后台线程中只读解析 Excel 历史总账并关联图库原始文件。"""
+    """在后台线程中只读解析 Excel 当前总账并关联图库原始文件。"""
 
     progressed = Signal(int, str)
     completed = Signal(object)
@@ -435,7 +435,7 @@ class CrossFillWorker(QThread):
                             rec["drawing_no"] = drawing_no
                             records.append(rec)
                         self.progress.emit(
-                            f"已合并历史总账索引，当前源记录 {len(records)} 条（图纸优先）"
+                            f"已合并当前总账索引，当前源记录 {len(records)} 条（图纸优先）"
                         )
                 params["library_records"] = records
 

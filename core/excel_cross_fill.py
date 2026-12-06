@@ -28,6 +28,8 @@ import stat
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from core.com_teardown import release_com_app, safe_uninitialize
+
 MATCH_EXACT = "exact"
 MATCH_IGNORE_CASE_SYMBOL = "ignore_case_symbol"
 MATCH_CONTAINS = "contains"
@@ -1032,12 +1034,12 @@ def run_excel_engine(
             pass
         try:
             if app is not None:
-                app.quit()
+                release_com_app(app)
         except Exception:
             pass
         try:
             if owns_com:
-                pythoncom.CoUninitialize()
+                safe_uninitialize(pythoncom)
         except Exception:
             pass
     for err in audit["header_errors"]:

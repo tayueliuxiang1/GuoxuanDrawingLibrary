@@ -1,0 +1,65 @@
+{
+  "generated": "2026-12-06T21:36:45",
+  "results": [
+    {
+      "check": "工位环境：依赖 / AutoCAD 注册 / Excel 注册 / SQLite WAL",
+      "status": "PASS",
+      "detail": "环境项告警/失败 0 处（详见输出）"
+    },
+    {
+      "check": "数据库初始化 / 建库 / 图纸记录读写",
+      "status": "PASS",
+      "detail": "库 C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\gdl_functional_20261206_213312\\check.db，图纸 id=1"
+    },
+    {
+      "check": "真实 Excel 写回：追加一行（无图）并读回",
+      "status": "PASS",
+      "detail": "追加到第 4 行，模具编号 CHK-100"
+    },
+    {
+      "check": "真实 Excel 写回：追加一行并插入截面图（DISPIMG 链路）",
+      "status": "PASS",
+      "detail": "第 4 行带图成功，图形名 GX_SECTION_4"
+    },
+    {
+      "check": "真实 Excel 写回：删除已验证的整行",
+      "status": "PASS",
+      "detail": "删除第 2 行后剩 3 行（含表头），格式漂移 29 处"
+    },
+    {
+      "check": "查询仓储：关键词检索 / 文件类别合并 / 去重",
+      "status": "PASS",
+      "detail": "类别合并 dwg + cad+pdf+会签 → cad+pdf+会签版（与总账同口径）"
+    },
+    {
+      "check": "交叉填充：按图号把库内材质填进外部报表（真实 Excel）",
+      "status": "PASS",
+      "detail": "按图号填入材质，未匹配项留空"
+    },
+    {
+      "check": "审计导出：把核对结果写成 Excel 报表（openpyxl 多页签）",
+      "status": "PASS",
+      "detail": "导出 audit_export.xlsx，6 页签：页签闭环统计/原数据差异明细/新增公式错误/未匹配清单"
+    },
+    {
+      "check": "版本替换 / 恢复上一版本：真实文件移动 + 归档命名",
+      "status": "PASS",
+      "detail": "替换→归档→恢复回退成功（归档目录 已替换文档）"
+    },
+    {
+      "check": "拆分与识别：DK2406 会签扫描 PDF 走完整链路到审核",
+      "status": "PASS",
+      "detail": "落库 1 张，首张图号 DK2406-02、材质 AL6061-T6、宽 None"
+    },
+    {
+      "check": "拆分与识别：DWG 整图走完整链路到审核（需 AutoCAD 控制台）",
+      "status": "PASS",
+      "detail": "落库 1 张，首张图号 DJ2319-01、材质 6061-T6、宽高 25.0×95.2"
+    },
+    {
+      "check": "Qt 主窗口与各功能页：构造并逐页切换",
+      "status": "PASS",
+      "detail": "页面可切换：dashboard / query / import / review / cross_fill / settings"
+    }
+  ]
+}
