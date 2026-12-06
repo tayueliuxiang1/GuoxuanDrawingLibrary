@@ -404,6 +404,25 @@ def check_split_and_recognize(work: Path) -> str:
 
 
 @check
+def check_ledger_row_replacement(work: Path) -> str:
+    """历史总账整行替换：导入索引 → 拆分 → 替换原行 → 旧图归档"""
+    from tools import core_flow_check
+
+    core_flow_check.RESULTS.clear()
+    root = work / "ledger_replace"
+    code = core_flow_check.run(root)
+    steps = list(core_flow_check.RESULTS)
+    failures = [item for item in steps if item["status"] != "PASS"]
+    if failures:
+        raise AssertionError("；".join(f"{item['name']}: {item['detail']}" for item in failures))
+    assert code == 0, f"核心链路返回 {code}"
+    archive = root / "core_flow" / "sandbox" / "已替换文档"
+    archived = sorted(p.name for p in archive.iterdir() if p.is_file()) if archive.is_dir() else []
+    assert len(steps) >= 4 and archived, (steps, archived)
+    return f"{len(steps)} 步全过（含 2 行原地替换），旧图归档 {archived}"
+
+
+@check
 def check_split_dwg(work: Path) -> str:
     """拆分与识别：DWG 整图走完整链路到审核（需 AutoCAD 控制台）"""
     from tools.e2e_real_drawings_verify import build_agent, run_one
@@ -447,6 +466,7 @@ def main() -> int:
     check_split_and_recognize(work)
     if args.with_dwg:
         check_split_dwg(work)
+    check_ledger_row_replacement(work)
     check_gui_pages(work)
 
     passed = sum(1 for item in RESULTS if item["status"] == "PASS")
