@@ -46,6 +46,60 @@ def _run_env_probe(out_path: str) -> int:
     return 0
 
 
+def _run_self_check(argv: list[str]) -> int:
+    """安装版自检：在冻结进程内跑 tools.functional_check 的全部链路。
+
+    冻结的 GUI 程序没有控制台（stdout 为 None），所以把输出统一写进日志文件，
+    默认落在 ProgramData\\GuoxuanDrawingLibrary\\logs，可用 --self-check-out= 覆盖。
+    这样任何一台装机现场都能对“安装后的 exe 自己”跑真实 Excel 写回、替换归档、
+    拆分识别与页面构造，不依赖源码 venv，也不需要在桌面上点鼠标。
+    """
+    import traceback
+    from datetime import datetime
+
+    out_path, rest = "", []
+    for arg in argv:
+        if arg.startswith("--self-check-out="):
+            out_path = arg.split("=", 1)[1]
+        elif arg == "--self-check":
+            continue
+        else:
+            rest.append(arg)
+
+    if not out_path:
+        log_dir = Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "GuoxuanDrawingLibrary" / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        out_path = str(log_dir / f"self_check_{datetime.now():%Y%m%d_%H%M%S}.log")
+
+    stream = open(out_path, "w", encoding="utf-8", buffering=1)
+    # 自检要构造真实窗口，但不应弹到使用者桌面上；强制离屏渲染。
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    saved_stdout, saved_stderr, saved_argv = sys.stdout, sys.stderr, sys.argv
+    sys.stdout = sys.stderr = stream
+    try:
+        from tools.functional_check import main as functional_main
+
+        sys.argv = [saved_argv[0], *rest]
+        try:
+            code = functional_main()
+        finally:
+            sys.argv = saved_argv
+        print(f"SELF_CHECK_LOG={out_path}")
+        print(f"SELF_CHECK_EXIT={code}")
+        return code
+    except Exception:
+        traceback.print_exc()
+        print(f"SELF_CHECK_LOG={out_path}")
+        print("SELF_CHECK_EXIT=1")
+        return 1
+    finally:
+        try:
+            stream.close()
+        except Exception:
+            pass
+        sys.stdout, sys.stderr = saved_stdout, saved_stderr
+
+
 def main() -> int:
     # PyInstaller onedir 把只读资源放在 _MEIPASS；core.config.get_project_root()
     # 在 frozen 下返回 __file__.parent.parent，即 _MEIPASS，资源目录需与之对齐。
@@ -64,6 +118,10 @@ def main() -> int:
             probe_out = "--stdout--"
     if probe_out:
         return _run_env_probe("" if probe_out == "--stdout--" else probe_out)
+
+    # 安装版自检：--self-check [--with-dwg] [--keep] [--dir=…] [--self-check-out=…]
+    if any(arg == "--self-check" for arg in sys.argv[1:]):
+        return _run_self_check(sys.argv[1:])
 
     try:
         from apps.desktop.main import main as desktop_main

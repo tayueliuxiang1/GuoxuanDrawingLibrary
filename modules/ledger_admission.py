@@ -373,18 +373,53 @@ def replacement_values(sheets, values, *, custom_mapping=None):
 # 代理会立即断开，释放最后一个引用会抛 0x80010108，进而把已成功的写回判成失败。
 
 
+EXCEL_PROGIDS = ("Excel.Application", "KET.Application", "Ket.Application")
+# 实测 WPS 12.1 的 KET.Application 能完成追加/带图/删行，但只有 Excel.Application
+# 被注册时才走得到；只装 WPS 且未开「兼容 MS Office 接口」的机器会抛
+# Invalid class string，因此必须按序回退，不能写死一个 ProgID。
+_excel_progid_used = ""
+
+
+def excel_progid_used() -> str:
+    """返回本次进程实际使用的 Excel/WPS ProgID，供日志与回执展示。"""
+    return _excel_progid_used
+
+
+def _excel_progid_order() -> tuple[str, ...]:
+    """GDL_FORCE_EXCEL_PROGID 可强制首选（现场验证 WPS 链路用），其余按回退顺序补齐。"""
+    forced = os.environ.get("GDL_FORCE_EXCEL_PROGID", "").strip()
+    if forced:
+        return (forced, *[progid for progid in EXCEL_PROGIDS if progid != forced])
+    return EXCEL_PROGIDS
+
+
 def _start_excel_application():
-    """Retry a transient COM server launch failure before opening any workbook."""
+    """按序尝试 Excel 与 WPS 的 COM 服务，跳过未注册的 ProgID。
+
+    只装 WPS 的机器上可能根本没有 Excel.Application：写死它会让总账写回、
+    版本替换、删行全部失败。这里逐个尝试并在成功后记录实际用的 ProgID。
+    """
     import win32com.client
     from pywintypes import com_error
 
-    try:
-        return win32com.client.DispatchEx("Excel.Application")
-    except com_error as exc:
-        if exc.hresult != -2146959355:  # CO_E_SERVER_EXEC_FAILURE
-            raise
-    sleep(0.5)
-    return win32com.client.DispatchEx("Excel.Application")
+    global _excel_progid_used
+    errors: list[str] = []
+    for progid in _excel_progid_order():
+        for attempt in (1, 2):
+            try:
+                app = win32com.client.DispatchEx(progid)
+            except com_error as exc:
+                # 仅对「服务启动失败」重试一次；未注册（Invalid class string）直接换下一个。
+                if exc.hresult == -2146959355 and attempt == 1:  # CO_E_SERVER_EXEC_FAILURE
+                    sleep(0.5)
+                    continue
+                errors.append(f"{progid}: {exc}")
+                break
+            _excel_progid_used = progid
+            if progid != "Excel.Application":
+                print(f"[excel] 未找到 Microsoft Excel，改用 WPS 兼容接口 {progid}", flush=True)
+            return app
+    raise RuntimeError("本机既没有可用的 Microsoft Excel，也没有可接管的 WPS 表格：" + "；".join(errors))
 
 
 def _unique_shape_name(sheet, base):
@@ -722,6 +757,9 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         if edit_row is not None and c in columns and value in (None, "") and actual.get((next_row-1,c),(0,""))[1] not in (None, ""):
             raise ValueError("总账清空字段验证失败")
     receipt = {"sheet": name, "row": next_row, "mould_number": values[2], "seq_no": values[0]}
+    if _excel_progid_used:
+        # 只装 WPS 的机器回写后需要核对原表格式，把实际服务名留在回执里便于追溯。
+        receipt['excel_progid'] = _excel_progid_used
     receipt['section_inserted']=bool(image_name)
     if image_name:
         # 同名图形会被 Excel 顶掉名字，实际写入的名字可能就是带后缀的那个，必须回传真实值。

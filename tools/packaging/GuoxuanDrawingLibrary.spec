@@ -102,6 +102,13 @@ binaries = []
 # v0.1.4 漏了这一条，装好的程序里导航图标全是空的。
 datas += [(str(ROOT / "apps" / "desktop" / "assets"), "apps/desktop/assets")]
 
+# 安装版自检（--self-check）要拆真实图纸：把 PDF 扫描固件与 DWG 整图样本一并打进包，
+# 否则现场跑自检会因为 _internal 下缺文件而失败（v0.1.46 首次实测即此原因）。
+datas += [
+    (str(ROOT / "tests" / "fixtures"), "tests/fixtures"),
+    (str(ROOT / "golden_dataset"), "golden_dataset"),
+]
+
 # PySide6 / pypdfium2 的数据文件（PDF 渲染依赖 pypdfium2 自带的 pdfium.dll）
 datas += collect_data_files("pypdfium2")
 
@@ -163,6 +170,11 @@ hiddenimports += collect_submodules("core")
 hiddenimports += collect_submodules("modules")
 hiddenimports += collect_submodules("rapidocr_onnxruntime")
 hiddenimports += [
+    # 安装版自检入口（--self-check）：把这些脚本及其依赖一并打进包，
+    # 使装机现场能对安装后的 exe 跑真实链路，不依赖源码 venv。
+    "tools.functional_check",
+    "tools.env_check",
+    "tools.e2e_real_drawings_verify",
     "win32com.client",
     "win32com.server",
     "pythoncom",
@@ -227,5 +239,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_v152",
+    name="GuoxuanDrawingLibrary_v154",
 )
