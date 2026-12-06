@@ -423,6 +423,17 @@ def check_ledger_row_replacement(work: Path) -> str:
 
 
 @check
+def check_edit_impact(work: Path) -> str:
+    """人工改动隔离：只改截面图/宽高/图号，不影响入库与替换历史总账"""
+    from tools import edit_impact_check
+
+    results = edit_impact_check.run(work)
+    if len(results) < 2:
+        raise AssertionError(f"改动隔离自检只跑出 {len(results)} 项，期望 2 项")
+    return "；".join(f"{item['name']}（{item['detail']}）" for item in results)
+
+
+@check
 def check_split_dwg(work: Path) -> str:
     """拆分与识别：DWG 整图走完整链路到审核（需 AutoCAD 控制台）"""
     from tools.e2e_real_drawings_verify import build_agent, run_one
@@ -467,6 +478,7 @@ def main() -> int:
     if args.with_dwg:
         check_split_dwg(work)
     check_ledger_row_replacement(work)
+    check_edit_impact(work)
     check_gui_pages(work)
 
     passed = sum(1 for item in RESULTS if item["status"] == "PASS")

@@ -173,6 +173,7 @@ hiddenimports += [
     # 安装版自检入口（--self-check）：把这些脚本及其依赖一并打进包，
     # 使装机现场能对安装后的 exe 跑真实链路，不依赖源码 venv。
     "tools.functional_check",
+    "tools.edit_impact_check",
     "tools.env_check",
     "tools.e2e_real_drawings_verify",
     "win32com.client",
@@ -239,5 +240,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_v155",
+    name="GuoxuanDrawingLibrary_v200",
 )
