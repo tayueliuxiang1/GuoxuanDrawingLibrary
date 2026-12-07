@@ -77,18 +77,28 @@ class DrawingReplacementService:
                 (library_id,)) if normalize_drawing_no(row['drawing_no']) == number]
 
     def _ledger_row_sources(self, import_id, sheet, row, *, exclude, official, drawing_dir,
-                            keep_suffixes=None):
+                            keep_roles=None):
         """该总账行在历史图纸目录里关联的同名旧图（移动归档的对象）。
 
         只收：文件存在、落在历史图纸目录或正式库内、没有被其他总账行或
         其他图纸引用、且不与本次待入库文件重复的那几份。
 
-        `keep_suffixes` 是本次真正替换掉的扩展名集合。同图号的其他类别文件
-        （例如只替换 dwg 时的 pdf）仍在正式库服役，不能被当成「总账原件」一并
-        移进归档，否则总账登记的 cad+pdf 与实际文件对不上。
+        `keep_roles` 是本次真正替换掉的文件类别（cad/pdf/会签）。同图号的
+        其他类别文件（例如只替换 cad 时的 pdf）仍在正式库服役，不能被当成
+        「总账原件」一并移进归档，否则总账登记的 cad+pdf 与实际文件对不上。
+        类别而非扩展名：新图 dxf、旧图 dwg 都属 cad，仍要归档旧图。
         """
         found: list[dict] = []
         seen: set[Path] = set()
+
+        def source_role(path: Path) -> str:
+            ext = path.suffix.lower()
+            if ext in (".dwg", ".dxf"):
+                return "cad"
+            if ext == ".pdf":
+                return "countersign" if "会签" in path.stem else "pdf"
+            return ""
+
         with self.db.connect() as conn:
             links = conn.execute(
                 'SELECT l.file_path FROM ledger_file_links l '
@@ -103,8 +113,8 @@ class DrawingReplacementService:
                 path = Path(raw).resolve()
                 if path in seen or path in exclude or not path.is_file():
                     continue
-                if keep_suffixes and path.suffix.lower() not in keep_suffixes:
-                    # 只换 dwg 时，同图号的 pdf 仍是正式库在用的文件，留在原位。
+                if keep_roles and source_role(path) not in keep_roles:
+                    # 只换 cad 时，同图号的 pdf 仍是正式库在用的文件，留在原位。
                     continue
                 in_scope = path.is_relative_to(official) or (
                     drawing_dir is not None and path.is_relative_to(drawing_dir))
@@ -337,7 +347,7 @@ class DrawingReplacementService:
                 drawing_dir=(Path(imported['drawing_dir_path']).resolve()
                              if imported.get('drawing_dir_path') else None),
                 # 本次替换的类别才归档；同图号的其他类别（pdf 等）留在正式库继续服役。
-                keep_suffixes={'.' + str(r['file_format']).lower() for r in rows},
+                keep_roles={role(r) for r in rows},
             )
         restore_source=None
         restore_source_row=None
