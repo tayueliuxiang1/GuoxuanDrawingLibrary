@@ -40,8 +40,12 @@ NEW_NUMBER = "GX-001-R2"
 
 # ---------- 样本 ----------
 
-def build_history_ledger(path: Path) -> None:
-    """历史总账：表头 + 2 条记录，宽高与类别留空，等替换时由新图填。"""
+def build_history_ledger(path: Path, prefilled_section: bool = False) -> None:
+    """历史总账：表头 + 2 条记录，宽高与类别留空，等替换时由新图填。
+
+    `prefilled_section=True` 时第 2 行 E 列写一条 DISPIMG 公式，模拟现场那种
+    「每行本来就有截面图」的总账——旧版会在这里拒绝替换，是这次回归的重点。
+    """
     import xlwt
 
     book = xlwt.Workbook(encoding="utf-8")
@@ -56,6 +60,10 @@ def build_history_ledger(path: Path) -> None:
         sheet.write(index + 1, 8, "M-OLD")
         sheet.write(index + 1, 13, "型材")
         sheet.write(index + 1, 14, "历史记录")
+    if prefilled_section:
+        # xlwt 不认 DISPIMG 函数，按文本写入即可：COM 读到的 Value2 非空，
+        # 正好触发「该行已有截面图」的分支（现场那份是公式，分支相同）。
+        sheet.write(1, 4, '=DISPIMG("ID_HISTORY_SECTION",1)')
     book.save(str(path))
 
 
@@ -109,7 +117,7 @@ def cell(row: list, column: int):
     return value
 
 
-def build_env(root: Path):
+def build_env(root: Path, prefilled_section: bool = False):
     """历史总账 + 历史图纸目录 + 拆分，返回 (db, safety, pending, official, workbook, units)。"""
     from core.agent import AgentTaskMode, AgentTaskRequest
     from core.security import SafetyGuard
@@ -125,7 +133,7 @@ def build_env(root: Path):
     safety = SafetyGuard([root / "original_dataset", root / "golden_dataset"])
 
     workbook = root / "history_ledger.xls"
-    build_history_ledger(workbook)
+    build_history_ledger(workbook, prefilled_section=prefilled_section)
     for number in NUMBERS:
         (root / "history_drawings" / f"{number}.dwg").write_bytes(f"OLD-{number}".encode())
     import_and_link_ledger(
@@ -210,12 +218,13 @@ def _approve(db, pending, official, target, number: str):
     return Path(result.get("official_file_path") or "")
 
 
-def scenario(work: Path, *, dims=None, section=False, number=None, action="replace"):
+def scenario(work: Path, *, dims=None, section=False, number=None, action="replace",
+             prefilled_section=False):
     """跑一个场景并返回 (status, detail)；预期被拒的场景不抛错，由调用方判定。"""
     from modules import ledger_admission as ledger
 
     root = work / f"{len(list(work.iterdir())) if work.is_dir() else 0:02d}_{action}_{dims or 'nodims'}"
-    db, safety, pending, official, workbook, units = build_env(root)
+    db, safety, pending, official, workbook, units = build_env(root, prefilled_section=prefilled_section)
     before = file_digests(units)
     target = next(u for u in units if str(u["drawing_no"]) == NUMBERS[0])
     preview_png = make_preview(root / "cad_preview.png")
@@ -285,6 +294,15 @@ def run(work: Path, *, full: bool = False) -> list[dict]:
     assert unchanged, "拆分文件字节被改动"
     add("只改图号，正式入库（新增总账行）",
         f"总账 {rows} 行，末行 {no}；正式库 {official_name}；拆分文件未变={unchanged}")
+
+    # 3. 该行本来就有截面图（现场常态）→ 替换要换掉旧图，不能报「禁止叠加」
+    _, (row_no, no, width, height, official_name, pictures, unchanged) = scenario(
+        root, section=True, prefilled_section=True)
+    assert row_no == 2, f"应替换总账第 2 行，实际第 {row_no} 行"
+    assert pictures >= 1, "旧图行未被替换：总账里没有插入新截面图"
+    assert unchanged, "拆分文件字节被改动"
+    add("总账该行本来就有截面图时，替换换掉旧图",
+        f"第 {row_no} 行 {no} · 总账内嵌图 {pictures} 张 · 正式库 {official_name}")
 
     if not full:
         return results

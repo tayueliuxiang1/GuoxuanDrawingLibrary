@@ -16,3 +16,14 @@ class UserFacingError(ValueError):
     """消息已面向用户、可直接展示的业务错误。"""
 
     pass
+
+
+class UserFacingFileExistsError(UserFacingError, FileExistsError):
+    """目标文件重名类业务错误。
+
+    调用方（含既有测试）按 `FileExistsError` 捕获，展示层按
+    `UserFacingError` 直通中文原文；否则「整组停止：文件名冲突 X.dwg，
+    请改用替换已有版本」会被压成「处理失败，请重试」。
+    """
+
+    pass

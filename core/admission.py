@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from core.hashing import sha256_file
-from core.user_facing_error import UserFacingError
+from core.user_facing_error import UserFacingError, UserFacingFileExistsError
 from core.rules.engineering_admission_gate import (
     BLOCKED, INCONCLUSIVE, OVERRIDABLE_ERROR_RULES, REVIEW_REQUIRED, evaluate_gate,
     is_ambiguous_ledger_problem, stable_fingerprint,
@@ -872,12 +872,17 @@ class AdmissionService:
                 self._check_path(dst)
                 key = filename_key(dst.name)
                 if key in names:
-                    raise FileExistsError(f"整组停止：组内同名文件冲突 {dst.name}")
+                    raise UserFacingFileExistsError(
+                        f"整组停止：组内文件名冲突，有两个文件会落成 {dst.name}，"
+                        "请先核对图号（会签版与普通版同名也会撞）")
                 names.add(key)
                 if src != dst:
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     if any(p.name.rstrip(' .').casefold() == key for p in dst.parent.iterdir()):
-                        raise FileExistsError(f"整组停止：文件名冲突 {dst.name}")
+                        raise UserFacingFileExistsError(
+                            f"整组停止：文件名冲突，正式库里已经有 {dst.name}。"
+                            "请改用「替换已有版本」，由程序先把旧图归档再放入新图；"
+                            "不要直接删正式库文件，删了就没有可回退的旧版")
                     if src.stat().st_dev != dst.parent.stat().st_dev and not allow_cross_volume:
                         raise UserFacingError("暂存与正式库必须位于同一卷，跨卷移动未启用")
                 digest = sha256_file(src)

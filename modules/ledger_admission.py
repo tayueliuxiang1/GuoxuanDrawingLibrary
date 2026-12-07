@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
 
+from core.user_facing_error import UserFacingError
 from core.com_teardown import (
     release_com_app,
     safe_gc_collect as _safe_gc_collect,
@@ -114,17 +115,17 @@ def match_ledger_headers(sheets, custom_mapping=None):
     if len(matches) == 1:
         return matches[0]
     if len(matches) > 1:
-        raise ValueError("总账表头不唯一或不匹配，停止入库，不猜测列位置")
+        raise UserFacingError("总账表头不唯一或不匹配，停止入库，不猜测列位置")
     if best_partial is not None:
         _, b_name, b_row, b_mismatches = best_partial
         diff_text = "；".join(
             f"第{c + 1}列期望「{exp}」实际「{act or '空'}」"
             for c, exp, act in b_mismatches[:5]
         )
-        raise ValueError(
+        raise UserFacingError(
             f"总账表头不唯一或不匹配（{b_name} 第 {b_row + 1} 行存在列差异：{diff_text}），请补充人工表头映射后重试"
         )
-    raise ValueError("总账表头不唯一或不匹配，停止入库，不猜测列位置")
+    raise UserFacingError("总账表头不唯一或不匹配，停止入库，不猜测列位置")
 
 
 def file_roles(value):
@@ -133,7 +134,7 @@ def file_roles(value):
     roles=set()
     for word in re.split(r'[+/,，、;；\s]+',str(value or '').lower().strip()):
         if not word:continue
-        if word not in mapping:raise ValueError('原文件类别无法可靠识别，请先核对')
+        if word not in mapping:raise UserFacingError('原文件类别无法可靠识别，请先核对')
         roles.add(mapping[word])
     return roles
 
@@ -156,7 +157,7 @@ def section_signature(path,sheet_name,row,*,reference_row=None):
     from modules.ledger_linker import _read_ole2_streams,_parse_biff8_embedded_drawings
     import xlrd
     streams=_read_ole2_streams(Path(path))
-    if 'Workbook' not in streams:raise ValueError('此工作簿缺少可核实的 BIFF8 图片信息，不能自动恢复截面图')
+    if 'Workbook' not in streams:raise UserFacingError('此工作簿缺少可核实的 BIFF8 图片信息，不能自动恢复截面图')
     book=xlrd.open_workbook(str(path))
     try:
         names=book.sheet_names()
@@ -170,7 +171,7 @@ def section_signature(path,sheet_name,row,*,reference_row=None):
         if not anchor:continue
         if anchor['row1']<=row<=anchor['row2'] and anchor['col1']<=5<=anchor['col2']:
             pib=shape.get('pib')
-            if not pib or not 1<=int(pib)<=len(blips):raise ValueError('截面图图片内容无法核实')
+            if not pib or not 1<=int(pib)<=len(blips):raise UserFacingError('截面图图片内容无法核实')
             anchor=dict(anchor)
             if reference_row is not None:
                 for key in ('row1','row2'):anchor[key]-=row-reference_row
@@ -308,7 +309,7 @@ def supplement_existing(sheets, values, *, custom_mapping=None):
     if not matches:
         return list(values), {}
     if len(matches) != 1:
-        raise ValueError("总账有多行同模具编号，需人工核对，禁止重复追加")
+        raise UserFacingError("总账有多行同模具编号，需人工核对，禁止重复追加")
     r = matches[0]
     previous = [cells.get((r,c),(0,None))[1] for c in range(15)]
     def roles(text):
@@ -320,14 +321,14 @@ def supplement_existing(sheets, values, *, custom_mapping=None):
                     '会签':'会签版','会签版':'会签版','会签pdf':'会签版',
                     'countersign':'会签版'}.get(token)
             if role is None:
-                raise ValueError("总账原文件类别无法可靠识别，请先核对类别")
+                raise UserFacingError("总账原文件类别无法可靠识别，请先核对类别")
             result.add(role)
         return result
     old_roles, new_roles = roles(previous[9]), roles(values[9])
     if not old_roles:
-        raise ValueError("同编号总账缺少原文件类别，不能判定是否重复，请先核对类别")
+        raise UserFacingError("同编号总账缺少原文件类别，不能判定是否重复，请先核对类别")
     if old_roles & new_roles:
-        raise ValueError("总账同编号已存在相同文件类别，禁止重复入库")
+        raise UserFacingError("总账同编号已存在相同文件类别，禁止重复入库")
     merged, columns = list(previous), {9}
     for c in set(range(15)) - {0,2,4,9}:
         old, new = previous[c], values[c]
@@ -343,7 +344,7 @@ def supplement_existing(sheets, values, *, custom_mapping=None):
             except (ValueError, TypeError):
                 equal = False
             if not equal:
-                raise ValueError(f"总账同编号的{HEADERS[c]}与本次信息不一致，请先核对")
+                raise UserFacingError(f"总账同编号的{HEADERS[c]}与本次信息不一致，请先核对")
     merged[9] = '+'.join(role for role in ('cad','pdf','会签版') if role in old_roles | new_roles)
     return merged, {'edit_sheet':name, 'edit_row':r+1, 'edit_columns':columns}
 
@@ -354,7 +355,7 @@ def replacement_values(sheets, values, *, custom_mapping=None):
     matches = sorted({r for (r,c),cell in cells.items() if r>header and c==2
                       and _normal(cell[1])==_normal(values[2])})
     if len(matches) != 1:
-        raise ValueError('替换需要唯一同模具编号的原总账行，不追加或猜测目标')
+        raise UserFacingError('替换需要唯一同模具编号的原总账行，不追加或猜测目标')
     index = matches[0]
     old = [cells.get((index,c),(0,None))[1] for c in range(15)]
     merged = list(old)
@@ -444,7 +445,7 @@ def _shape_anchor(book, sheet_name, shape_name, expected_row):
     try:
         shape = book.Worksheets(sheet_name).Shapes.Item(shape_name)
     except Exception:
-        raise ValueError(f"新增截面图锚点验证失败：保存后找不到图形 {shape_name}")
+        raise UserFacingError(f"新增截面图锚点验证失败：保存后找不到图形 {shape_name}")
     try:
         return int(shape.TopLeftCell.Row), int(shape.TopLeftCell.Column)
     finally:
@@ -508,22 +509,22 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
             supplement_values = values
     name, header, _ = match_ledger_headers(before, custom_mapping=custom_mapping)
     if edit_sheet is not None and name != edit_sheet:
-        raise ValueError("总账工作表与编辑目标不一致")
+        raise UserFacingError("总账工作表与编辑目标不一致")
     cells, target_merges = next((cells, merges) for sheet, cells, merges in before if sheet == name)
     if (edit_row is None or edit_columns is None or 2 in edit_columns) and any(
         _normal(cell[1]) == _normal(values[2]) for (r, c), cell in cells.items()
         if r > header and c == 2 and r+1 != edit_row):
-        raise ValueError(f"总账已存在模具编号 {values[2]}，禁止覆盖或重复追加")
+        raise UserFacingError(f"总账已存在模具编号 {values[2]}，禁止覆盖或重复追加")
     next_row = edit_row if edit_row is not None else next_append_row(cells, header, target_merges)
     if not isinstance(next_row, int) or next_row <= header+1:
-        raise ValueError("不能编辑总账表头")
+        raise UserFacingError("不能编辑总账表头")
     columns = set(edit_columns if edit_row is not None and edit_columns is not None else set(range(15))-{4})
     if not columns.issubset(set(range(15)) - {4}):
         if edit_row is not None:
-            raise ValueError("截面图列不可编辑")
+            raise UserFacingError("截面图列不可编辑")
         columns.discard(4)
     if next_row > 65536:
-        raise ValueError("XLS 已达到行数上限，停止入库")
+        raise UserFacingError("XLS 已达到行数上限，停止入库")
     seqs = [cell[1] for (r, c), cell in cells.items() if r > header and c == 0
             and isinstance(cell[1], (float, int)) and cell[1] >= 0 and float(cell[1]).is_integer()]
     values = list(values)
@@ -561,11 +562,11 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         if edit_row is None:
             target_range = sheet.Range(f"A{next_row}:O{next_row}")
             if target_range.HasFormula is not False:
-                raise ValueError("总账追加目标行包含公式，禁止覆盖")
+                raise UserFacingError("总账追加目标行包含公式，禁止覆盖")
             for shape in sheet.Shapes:
                 if (int(shape.TopLeftCell.Row) <= next_row <= int(shape.BottomRightCell.Row)
                         and int(shape.TopLeftCell.Column) <= len(HEADERS)):
-                    raise ValueError("总账追加目标行已有图片或其他图形，禁止覆盖")
+                    raise UserFacingError("总账追加目标行已有图片或其他图形，禁止覆盖")
             shape = None
             target_range = None
             sheet.Range(f"A{next_row-1}:O{next_row-1}").Copy()
@@ -583,23 +584,34 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
         image_name = None
         anchor_corrected = False
         picture_stream_change = None
+        replaced_section_cell = None
         if replace_section and (section_image or section_from_workbook):
             # 仅处理目标行 E 列锚定的普通图片，跨行/跨列及 WPS 私有图像不猜测替换。
             if edit_row is None:
-                raise ValueError('替换截面图必须指定原总账行')
-            if sheet.Cells(next_row,5).HasFormula or sheet.Cells(next_row,5).Value2 not in (None,''):
-                raise ValueError('截面图单元格包含公式或私有图片，请先人工核对，禁止叠加图片')
+                raise UserFacingError('替换截面图必须指定原总账行')
+            target_section_cell = sheet.Cells(next_row, 5)
+            if target_section_cell.HasFormula or target_section_cell.Value2 not in (None, ''):
+                # 现场总账几乎每行本来就带截面图：替换的语义是「把这一行的图换掉」，
+                # 不是「往空位里再叠一张」。旧版在这里一律拒绝，导致所有带图行都替换
+                # 不进总账（现场表现为「输入内容格式不正确」）。改为先清空单元格旧内容
+                # 再插图；旧 DISPIMG 图片仍留在 WPS 私有流里，字节不丢，只是不再被
+                # 单元格引用，会由「嵌图锚点异常」页留痕，不影响本次写回判定。
+                replaced_section_cell = str(
+                    target_section_cell.Formula if target_section_cell.HasFormula
+                    else target_section_cell.Value2)
+                target_section_cell.ClearContents()
+            target_section_cell = None
             for shape_index in range(sheet.Shapes.Count,0,-1):
                 picture = sheet.Shapes.Item(shape_index)
                 overlaps=(picture.TopLeftCell.Row <= next_row <= picture.BottomRightCell.Row
                           and picture.TopLeftCell.Column <= 5 <= picture.BottomRightCell.Column)
                 if overlaps:
                     if picture.TopLeftCell.Row != next_row or picture.TopLeftCell.Column != 5:
-                        raise ValueError('其他图形覆盖截面图单元格，禁止自动替换')
+                        raise UserFacingError('其他图形覆盖截面图单元格，禁止自动替换')
                     if picture.Type not in (11,13):
-                        raise ValueError('原截面图不是普通图片对象，不能安全自动替换')
+                        raise UserFacingError('原截面图不是普通图片对象，不能安全自动替换')
                     if picture.BottomRightCell.Row != next_row or picture.BottomRightCell.Column != 5:
-                        raise ValueError('原截面图跨越单元格，不能安全自动替换')
+                        raise UserFacingError('原截面图跨越单元格，不能安全自动替换')
                     picture.Delete()
                 picture = None
             if section_from_workbook:
@@ -609,13 +621,13 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                     source_sheet = source_book.Worksheets(name)
                     source_row = int(section_from_row or next_row)
                     if source_sheet.Cells(source_row,5).HasFormula or source_sheet.Cells(source_row,5).Value2 not in (None,''):
-                        raise ValueError('旧版截面图不是可安全恢复的普通图片')
+                        raise UserFacingError('旧版截面图不是可安全恢复的普通图片')
                     for picture in source_sheet.Shapes:
                         if picture.TopLeftCell.Row == source_row and picture.TopLeftCell.Column == 5:
                             if picture.Type not in (11,13):
-                                raise ValueError('旧版截面图不是普通图片对象，不能自动恢复')
+                                raise UserFacingError('旧版截面图不是普通图片对象，不能自动恢复')
                             if picture.BottomRightCell.Row != source_row or picture.BottomRightCell.Column != 5:
-                                raise ValueError('旧版截面图跨越单元格，不能自动恢复')
+                                raise UserFacingError('旧版截面图跨越单元格，不能自动恢复')
                             picture.Copy()
                             sheet.Activate()
                             sheet.Paste()
@@ -642,7 +654,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
             anchor_top, anchor_left = float(anchor.Top), float(anchor.Left)
             factor = min((anchor.Width-4)/iw, (anchor.Height-4)/ih)
             if factor <= 0:
-                raise ValueError("截面图单元格不可见，停止入库")
+                raise UserFacingError("截面图单元格不可见，停止入库")
             shape = sheet.Shapes.AddPicture(str(Path(section_image).resolve()), False, True,
                 anchor.Left+2, anchor.Top+2, iw*factor, ih*factor)
             image_name = _unique_shape_name(sheet, f"GX_SECTION_{next_row}")
@@ -669,7 +681,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                                           IgnoreReadOnlyRecommended=True, AddToMru=False)
                 actual_row, actual_col = _shape_anchor(book, name, image_name, next_row)
                 if actual_row != next_row or actual_col != 5:
-                    raise ValueError(
+                    raise UserFacingError(
                         f"新增截面图锚点验证失败：{Path(path).name} 第 {next_row} 行，图形 {image_name} "
                         f"实际锚在 R{actual_row}C{actual_col}，期望 R{next_row}C5"
                         f"（目标格 Top={anchor_top:.1f}，已自动纠位仍未生效；"
@@ -686,7 +698,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
                 if any(not _cell_change_allowed_for_guard(start_col+c-1, (1, value), (1, current[r][c]))
                        for r, row in enumerate(previous) for c, value in enumerate(row)
                        if not (oldname == name and start_row+r == next_row and start_col+c-1 in columns)):
-                    raise ValueError("总账历史公式变化，禁止写回")
+                    raise UserFacingError("总账历史公式变化，禁止写回")
         sheet = None
         book.Close(SaveChanges=False)
         book = None
@@ -716,7 +728,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
     sheet_before = [s[0] for s in before]
     sheet_after = [s[0] for s in after]
     if sheet_before != sheet_after:
-        raise ValueError(
+        raise UserFacingError(
             f"总账工作表名单变化，禁止写回（原 {sheet_before} → 现 {sheet_after}）")
     if streams != after_streams:
         # 现场证据（2026-11-30，测试机只装 WPS、无 Excel）：向一张本来没有图片的总账插入
@@ -730,7 +742,7 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
             if picture_manifest_diff and not picture_manifest_diff['same']:
                 extra = (f"；真实图片缺失 {picture_manifest_diff['missing']}"
                          f"，新增 {picture_manifest_diff['added']}")
-            raise ValueError(f"总账私有图片流变化，禁止写回（{diff['detail']}{extra}）")
+            raise UserFacingError(f"总账私有图片流变化，禁止写回（{diff['detail']}{extra}）")
         picture_stream_change = diff
     cell_problems = []
     for (oldname, oldcells, merges), (_, newcells, newmerges) in zip(before, after):
@@ -749,18 +761,22 @@ def append_native_xls(path, values, section_image=None, *, edit_sheet=None, edit
     if cell_problems:
         preview = "；".join(cell_problems[:8])
         more = f"；另有 {len(cell_problems)-8} 项" if len(cell_problems) > 8 else ""
-        raise ValueError(f"总账旧单元格内容变化，禁止写回（{preview}{more}）")
+        raise UserFacingError(f"总账旧单元格内容变化，禁止写回（{preview}{more}）")
     actual = next(c for n, c, _ in after if n == name)
     for c, value in enumerate(values):
         if c in columns and value not in (None, "") and actual.get((next_row-1, c), (0, None))[1] != value:
-            raise ValueError("总账追加行验证失败")
+            raise UserFacingError("总账追加行验证失败")
         if edit_row is not None and c in columns and value in (None, "") and actual.get((next_row-1,c),(0,""))[1] not in (None, ""):
-            raise ValueError("总账清空字段验证失败")
+            raise UserFacingError("总账清空字段验证失败")
     receipt = {"sheet": name, "row": next_row, "mould_number": values[2], "seq_no": values[0]}
     if _excel_progid_used:
         # 只装 WPS 的机器回写后需要核对原表格式，把实际服务名留在回执里便于追溯。
         receipt['excel_progid'] = _excel_progid_used
     receipt['section_inserted']=bool(image_name)
+    if replaced_section_cell:
+        # 被替换掉的旧截面图内容（DISPIMG 公式或旧值）留痕：旧图片字节仍在私有流里，
+        # 但已无单元格引用，排查「嵌图锚点异常」时按这条回执对账。
+        receipt['replaced_section_cell'] = replaced_section_cell[:160]
     if image_name:
         # 同名图形会被 Excel 顶掉名字，实际写入的名字可能就是带后缀的那个，必须回传真实值。
         receipt['section_shape_name'] = image_name
@@ -833,17 +849,17 @@ def prepare(db, plan, rows, options, resources, guard=None):
         return
     imported = db.get_latest_ledger_import()
     if not imported:
-        raise ValueError('请先导入当前图库的历史 Excel 总账，未配置总账不能正式入库')
+        raise UserFacingError('请先导入当前图库的历史 Excel 总账，未配置总账不能正式入库')
     if imported["library_id"] != rows[0]["library_id"]:
-        raise ValueError("最近当前总账属于其他图库，请先导入当前图库的目标总账")
+        raise UserFacingError("最近当前总账属于其他图库，请先导入当前图库的目标总账")
     from core.admission import check_admission_directory
     check_admission_directory(plan.get('official_root'), imported, rows[0]['library_id'])
     target = Path(imported["workbook_path"]).resolve()
     if plan.get('replacement') and (str(target)!=plan['replacement']['workbook']
             or imported['id']!=plan['replacement']['import_id']):
-        raise ValueError('最近导入总账已切换，请重新查看替换差异')
+        raise UserFacingError('最近导入总账已切换，请重新查看替换差异')
     if target.suffix.lower() != ".xls":
-        raise ValueError("自动追加当前仅支持经过保真验证的 XLS 总账")
+        raise UserFacingError("自动追加当前仅支持经过保真验证的 XLS 总账")
     if guard:
         guard.assert_writable(target, operation="ledger_admission")
     resources.enter_context(ledger_mutex(target))
@@ -899,16 +915,16 @@ def prepare(db, plan, rows, options, resources, guard=None):
             elif not replacement['image_changed']:
                 section_image = None
             elif section_image is None:
-                raise ValueError('新版截面图未通过来源校验，请重新核对替换差异')
+                raise UserFacingError('新版截面图未通过来源校验，请重新核对替换差异')
             if before != replacement['workbook_sha256']:
-                raise ValueError('确认后源总账已变化，请重新查看替换差异')
+                raise UserFacingError('确认后源总账已变化，请重新查看替换差异')
             if replacement.get('restore_values') is not None:
                 values = replacement['restore_values']
                 edits = replacement['edits']
             else:
                 values, edits, _, _ = replacement_values(snapshot(prepared)[0], replacement['values'])
             if values != replacement['values']:
-                raise ValueError('替换字段差异已变化，请重新确认')
+                raise UserFacingError('替换字段差异已变化，请重新确认')
             receipt = append_native_xls(prepared,values,section_image if not replacement.get('restore_source') else None,
                 **edits,replace_section=True,section_from_workbook=replacement.get('restore_source'),
                 section_from_row=replacement.get('restore_source_row'))
@@ -917,10 +933,10 @@ def prepare(db, plan, rows, options, resources, guard=None):
             void_bindings=[json.loads(r.get('metadata_json') or '{}').get('ledger_void') for r in rows]
             if any(void_bindings):
                 if not all(void_bindings) or any(binding!=void_bindings[0] for binding in void_bindings):
-                    raise ValueError('原作废记录关联不完整，禁止部分重新入库')
+                    raise UserFacingError('原作废记录关联不完整，禁止部分重新入库')
                 binding=void_bindings[0]
                 if Path(binding['workbook']).resolve()!=target or db.get_state('admission_operation:'+binding['operation_id'])!='committed':
-                    raise ValueError('原作废事务或总账来源无法核实')
+                    raise UserFacingError('原作废事务或总账来源无法核实')
                 if 'row_deleted' in binding:
                     # New voiding removes empty rows, or only removes outgoing roles.
                     # Re-admission finds the current row by number instead of reusing a stale row number.
@@ -928,8 +944,8 @@ def prepare(db, plan, rows, options, resources, guard=None):
                 else:
                     merged,edits,previous,_=replacement_values(snapshot(prepared)[0],values)
                     if (edits['edit_sheet'],edits['edit_row'])!=(binding['sheet'],binding['row']):
-                        raise ValueError('原作废总账行已变化')
-                    if previous[10] not in ('作废','部分作废'):raise ValueError('总账使用状态已被外部修改，需先核对')
+                        raise UserFacingError('原作废总账行已变化')
+                    if previous[10] not in ('作废','部分作废'):raise UserFacingError('总账使用状态已被外部修改，需先核对')
                     merged[9]=roles_text(file_roles(previous[9])|file_roles(values[9]))
                     merged[10]=binding.get('previous_usage_status')
                     edits['edit_columns'].add(10)
@@ -967,7 +983,7 @@ def commit_index(db, conn, plan, rows, now):
     args = (part['import_id'],receipt['sheet'],receipt['row'])
     indexed = conn.execute('SELECT * FROM ledger_records WHERE import_id=? AND sheet_name=? AND row_index=?',args).fetchall()
     if len(indexed)>1:
-        raise ValueError('同一总账行存在多个索引，需人工核对')
+        raise UserFacingError('同一总账行存在多个索引，需人工核对')
     if not indexed:
         conn.execute('INSERT INTO ledger_records(import_id,sheet_name,row_index,raw_drawing_no,normalized_drawing_no,updated_at) VALUES (?,?,?,?,?,?)',
                      (*args,str(values[2]),normalize_drawing_no(str(values[2])),now))
@@ -1002,13 +1018,13 @@ def commit_index(db, conn, plan, rows, now):
             linked.append(dict(r))
     if len(linked)>1:
         if any(normalize_drawing_no(r['drawing_no'])!=normalize_drawing_no(str(values[2])) for r in linked):
-            raise ValueError('总账原关联文件的模具编号不一致，禁止自动合并图组')
+            raise UserFacingError('总账原关联文件的模具编号不一致，禁止自动合并图组')
         AdmissionService._roles(linked)
         ids=sorted(r['id'] for r in linked)
         for row in linked:
             group=metadata(row).get('admission_group') or {}
             if any(did not in ids for did in group.get('member_ids',[])):
-                raise ValueError('原图组关联其他总账行，禁止部分合并')
+                raise UserFacingError('原图组关联其他总账行，禁止部分合并')
         group={'id':plan['id'],'member_ids':ids}
         for row in linked:
             meta=metadata(row);meta['admission_group']=group
@@ -1024,13 +1040,13 @@ def validate(db, plan, guard=None):
     imported = db.get_ledger_import(part["import_id"])
     target = Path(part["target"])
     if not imported or Path(imported["workbook_path"]).resolve() != target.resolve():
-        raise ValueError("恢复总账与导入来源不匹配")
+        raise UserFacingError("恢复总账与导入来源不匹配")
     if guard:
         guard.assert_writable(target, operation="ledger_recovery")
     base = target.parent / (".guoxuan-ledger-" + plan["id"])
     if any(Path(part[k]).resolve() != (base / name).resolve()
            for k, name in (("backup", "before.xls"), ("prepared", "prepared.xls"))):
-        raise ValueError("总账事务副本路径不匹配")
+        raise UserFacingError("总账事务副本路径不匹配")
     return target
 
 
@@ -1040,7 +1056,7 @@ def install(plan, resources):
         return
     target = Path(part["target"])
     if sha256_file(target) != part["before"] or sha256_file(part["prepared"]) != part["after"]:
-        raise ValueError("总账或事务副本在提交前发生变化")
+        raise UserFacingError("总账或事务副本在提交前发生变化")
     from core.admission import move_no_replace
     # Windows 不能用 replace 覆盖仍持有防写句柄的目标。先保留旧文件再安装，
     # 两步均有事前日志，恢复支持目标暂时不存在的中断点；全程不覆盖外来文件。
@@ -1053,7 +1069,7 @@ def install(plan, resources):
 def verify(plan):
     part = plan.get("ledger")
     if part and sha256_file(part["target"]) != part["after"]:
-        raise ValueError("总账内容与已提交事务不匹配，需人工核对")
+        raise UserFacingError("总账内容与已提交事务不匹配，需人工核对")
 
 
 def cleanup_finished(plan):
@@ -1065,14 +1081,14 @@ def cleanup_finished(plan):
     base = target.parent / ('.guoxuan-ledger-' + plan['id'])
     if (Path(part['backup']).resolve() != base/'before.xls'
             or Path(part['prepared']).resolve() != base/'prepared.xls'):
-        raise ValueError('临时文件目录不匹配，拒绝清理')
+        raise UserFacingError('临时文件目录不匹配，拒绝清理')
     expected = part['after'] if plan['state']=='committed' else part['before']
     if not target.is_file() or sha256_file(target) != expected:
         return  # 外部修改不触碰；恢复或人工核对优先。
     if not base.exists():
         return
     if base.is_symlink() or base.resolve() != base:
-        raise ValueError('临时目录已变化，拒绝清理')
+        raise UserFacingError('临时目录已变化，拒绝清理')
     allowed = {'before.xls':part['before'], 'displaced.xls':part['before'],
                'prepared.xls':part['after'], 'uncommitted.xls':part['after'],
                'restore.xls':part['before']}
@@ -1097,7 +1113,7 @@ def rollback(plan):
     if digest == part["before"]:
         return
     if digest not in (None, part["after"]) or sha256_file(backup) != part["before"]:
-        raise ValueError("总账已被外部修改或备份损坏，禁止覆盖，请人工核对")
+        raise UserFacingError("总账已被外部修改或备份损坏，禁止覆盖，请人工核对")
     if target.exists():
         move_no_replace(target, backup.parent / "uncommitted.xls")
     restore = backup.parent / "restore.xls"

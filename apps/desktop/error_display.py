@@ -35,7 +35,9 @@ _INTERNAL_ERROR_CODE_RE = re.compile(
     r"[A-Z][A-Z0-9]*_[A-Z0-9_]*(?:FAILED|ERROR|EXCEPTION|BLOCKED|MISMATCH|TIMEOUT))\b"
 )
 
-# 异常语句：类型名（可带模块前缀）+ 冒号后的全部细节，整体替换，避免残留半截英文
+# 异常语句：类型名（可带模块前缀）+ 冒号后的全部细节，整体替换，避免残留半截英文。
+# 业务层已经用 UserFacingError 标注「消息可直接展示」，走 friendly_exception 直通；
+# 这里只负责把真正的技术性异常压成中文提示。
 _EXC_LINE_RE = re.compile(
     r"(?<![\w])"
     r"((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Error|Exception|Expired|Warning))"
