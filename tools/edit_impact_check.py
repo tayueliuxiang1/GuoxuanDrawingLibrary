@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 import tempfile
 import uuid
@@ -117,7 +118,7 @@ def cell(row: list, column: int):
     return value
 
 
-def build_env(root: Path, prefilled_section: bool = False):
+def build_env(root: Path, prefilled_section: bool = False, official_pdf: bool = False):
     """历史总账 + 历史图纸目录 + 拆分，返回 (db, safety, pending, official, workbook, units)。"""
     from core.agent import AgentTaskMode, AgentTaskRequest
     from core.security import SafetyGuard
@@ -136,10 +137,25 @@ def build_env(root: Path, prefilled_section: bool = False):
     build_history_ledger(workbook, prefilled_section=prefilled_section)
     for number in NUMBERS:
         (root / "history_drawings" / f"{number}.dwg").write_bytes(f"OLD-{number}".encode())
+    if official_pdf:
+        # 正式库里已有同图号的 dwg + pdf（只登记在总账索引里），模拟现场
+        # 「同一张图 cad+pdf 并存、这次只替换 dwg」的情形。
+        official.mkdir(parents=True, exist_ok=True)
+        (official / f"{NUMBERS[0]}.pdf").write_bytes(b"%PDF-1.4 old pdf")
+        shutil.copy2(root / "history_drawings" / f"{NUMBERS[0]}.dwg",
+                     official / f"{NUMBERS[0]}.dwg")
     import_and_link_ledger(
         db, workbook, root / "history_drawings", assets_dir=root / "assets",
         library_id=lib_id, safety_guard=safety, inspect_material=False,
     )
+    if official_pdf:
+        # 让索引指向正式库里那两份旧文件，跟现场「总账行关联正式库旧图」一致。
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE ledger_file_links SET file_path=? WHERE file_path=?",
+                (str(official / f"{NUMBERS[0]}.dwg"),
+                 str(root / "history_drawings" / f"{NUMBERS[0]}.dwg")),
+            )
     master = make_master_dxf(root / "master_2frames.dxf")
     request = AgentTaskRequest(
         intent=f"导入并拆分识别 {master.name}，进入审核",
@@ -219,12 +235,13 @@ def _approve(db, pending, official, target, number: str):
 
 
 def scenario(work: Path, *, dims=None, section=False, number=None, action="replace",
-             prefilled_section=False):
+             prefilled_section=False, official_pdf=False):
     """跑一个场景并返回 (status, detail)；预期被拒的场景不抛错，由调用方判定。"""
     from modules import ledger_admission as ledger
 
     root = work / f"{len(list(work.iterdir())) if work.is_dir() else 0:02d}_{action}_{dims or 'nodims'}"
-    db, safety, pending, official, workbook, units = build_env(root, prefilled_section=prefilled_section)
+    db, safety, pending, official, workbook, units = build_env(
+        root, prefilled_section=prefilled_section, official_pdf=official_pdf)
     before = file_digests(units)
     target = next(u for u in units if str(u["drawing_no"]) == NUMBERS[0])
     preview_png = make_preview(root / "cad_preview.png")
@@ -246,8 +263,14 @@ def scenario(work: Path, *, dims=None, section=False, number=None, action="repla
             return "BLOCK", f"{type(exc).__name__}: {exc}；拆分文件字节未变={unchanged}"
         row = read_rows(workbook)[row_no - 1]
         pictures = len(ledger.embedded_picture_manifest(workbook))
-        return "DONE", (row_no, cell(row, COL_NO), cell(row, COL_WIDTH), cell(row, COL_HEIGHT),
-                        official_path.name if official_path.name else "(无)", pictures, unchanged)
+        archive = official.parent / "已替换文档"
+        return "DONE", {
+            "row": row_no, "no": cell(row, COL_NO), "width": cell(row, COL_WIDTH),
+            "height": cell(row, COL_HEIGHT), "official": official_path.name or "(无)",
+            "pictures": pictures, "unchanged": unchanged,
+            "archived": sorted(p.name for p in archive.glob("*")) if archive.is_dir() else [],
+            "pdf_in_official": (official / f"{cell(row, COL_NO)}.pdf").is_file(),
+        }
 
     try:
         official_path = _approve(db, pending, official, target, number or str(target["drawing_no"]))
@@ -256,8 +279,12 @@ def scenario(work: Path, *, dims=None, section=False, number=None, action="repla
     rows = read_rows(workbook)
     row = rows[-1]
     pictures = len(ledger.embedded_picture_manifest(workbook))
-    return "DONE", (len(rows) - 1, cell(row, COL_NO), cell(row, COL_WIDTH), cell(row, COL_HEIGHT),
-                    official_path.name, pictures, unchanged)
+    return "DONE", {
+        "row": len(rows) - 1, "no": cell(row, COL_NO), "width": cell(row, COL_WIDTH),
+        "height": cell(row, COL_HEIGHT), "official": official_path.name,
+        "pictures": pictures, "unchanged": unchanged,
+        "archived": [], "pdf_in_official": (official / f"{cell(row, COL_NO)}.pdf").is_file(),
+    }
 
 
 # ---------- 主流程 ----------
@@ -273,36 +300,41 @@ def run(work: Path, *, full: bool = False) -> list[dict]:
         print(f"[PASS] {name} · {detail}", flush=True)
 
     # 1. 只改宽高 + 框选截面图 → 替换总账原行：宽高与截面图必须写进去
-    _, (row_no, no, width, height, official_name, pictures, unchanged) = scenario(
-        root, dims=(175, 95), section=True)
-    assert row_no == 2, f"应替换总账第 2 行，实际第 {row_no} 行"
-    assert no == NUMBERS[0], f"总账模具编号应保持 {NUMBERS[0]}，实际 {no}"
-    assert (width, height) == (175, 95), f"总账宽高应为 175×95，实际 {width}×{height}"
-    assert pictures >= 1, "截面图未写入总账（DISPIMG 内嵌图形 0 个）"
-    assert official_name == f"{NUMBERS[0]}.dxf", f"正式库文件名应为 {NUMBERS[0]}.dxf，实际 {official_name}"
-    assert unchanged, "拆分文件字节被改动，违反「界面改动不碰文件」约定"
+    _, r1 = scenario(root, dims=(175, 95), section=True)
+    assert r1["row"] == 2, f"应替换总账第 2 行，实际第 {r1['row']} 行"
+    assert r1["no"] == NUMBERS[0], f"总账模具编号应保持 {NUMBERS[0]}，实际 {r1['no']}"
+    assert (r1["width"], r1["height"]) == (175, 95), f"总账宽高应为 175×95，实际 {r1['width']}×{r1['height']}"
+    assert r1["pictures"] >= 1, "截面图未写入总账（DISPIMG 内嵌图形 0 个）"
+    assert r1["official"] == f"{NUMBERS[0]}.dxf", f"正式库文件名应为 {NUMBERS[0]}.dxf，实际 {r1['official']}"
+    assert r1["unchanged"], "拆分文件字节被改动，违反「界面改动不碰文件」约定"
     add("只改宽高+框选截面图，替换历史总账原行",
-        f"第 {row_no} 行 {no} · {width}×{height} · 截面图 {pictures} 张 · 正式库 {official_name} · "
-        f"拆分文件未变={unchanged}")
+        f"第 {r1['row']} 行 {r1['no']} · {r1['width']}×{r1['height']} · 截面图 {r1['pictures']} 张 · "
+        f"正式库 {r1['official']} · 拆分文件未变={r1['unchanged']}")
 
     # 2. 只改图号 → 正式入库：文件名与总账末行都用新图号
-    _, (rows, no, width, height, official_name, pictures, unchanged) = scenario(
-        root, number=NEW_NUMBER, action="approve")
-    assert rows == len(NUMBERS) + 1, f"总账应新增 1 行到 {len(NUMBERS) + 1} 行，实际 {rows} 行"
-    assert no == NEW_NUMBER, f"总账末行图号应为 {NEW_NUMBER}，实际 {no}"
-    assert official_name == f"{NEW_NUMBER}.dxf", f"正式库文件名应为 {NEW_NUMBER}.dxf，实际 {official_name}"
-    assert unchanged, "拆分文件字节被改动"
+    _, r2 = scenario(root, number=NEW_NUMBER, action="approve")
+    assert r2["row"] == len(NUMBERS) + 1, f"总账应新增 1 行到 {len(NUMBERS) + 1} 行，实际 {r2['row']} 行"
+    assert r2["no"] == NEW_NUMBER, f"总账末行图号应为 {NEW_NUMBER}，实际 {r2['no']}"
+    assert r2["official"] == f"{NEW_NUMBER}.dxf", f"正式库文件名应为 {NEW_NUMBER}.dxf，实际 {r2['official']}"
+    assert r2["unchanged"], "拆分文件字节被改动"
     add("只改图号，正式入库（新增总账行）",
-        f"总账 {rows} 行，末行 {no}；正式库 {official_name}；拆分文件未变={unchanged}")
+        f"总账 {len(NUMBERS) + 1} 行，末行 {r2['no']}；正式库 {r2['official']}；拆分文件未变={r2['unchanged']}")
 
     # 3. 该行本来就有截面图（现场常态）→ 替换要换掉旧图，不能报「禁止叠加」
-    _, (row_no, no, width, height, official_name, pictures, unchanged) = scenario(
-        root, section=True, prefilled_section=True)
-    assert row_no == 2, f"应替换总账第 2 行，实际第 {row_no} 行"
-    assert pictures >= 1, "旧图行未被替换：总账里没有插入新截面图"
-    assert unchanged, "拆分文件字节被改动"
+    _, r3 = scenario(root, section=True, prefilled_section=True)
+    assert r3["row"] == 2, f"应替换总账第 2 行，实际第 {r3['row']} 行"
+    assert r3["pictures"] >= 1, "旧图行未被替换：总账里没有插入新截面图"
+    assert r3["unchanged"], "拆分文件字节被改动"
     add("总账该行本来就有截面图时，替换换掉旧图",
-        f"第 {row_no} 行 {no} · 总账内嵌图 {pictures} 张 · 正式库 {official_name}")
+        f"第 {r3['row']} 行 {r3['no']} · 总账内嵌图 {r3['pictures']} 张 · 正式库 {r3['official']}")
+
+    # 4. 只替换 dwg 时，同图号的 pdf 必须留在正式库（不能被当总账原件一起归档）
+    _, r4 = scenario(root, section=True, prefilled_section=True, official_pdf=True)
+    assert r4["pdf_in_official"], "同图号 pdf 被移出正式库"
+    assert all(".pdf" not in name.lower() for name in r4["archived"]), \
+        f"pdf 被误归档：{r4['archived']}"
+    add("只替换 dwg 时，同图号 pdf 保留在正式库",
+        f"归档 {r4['archived']}；正式库 pdf 仍在={r4['pdf_in_official']}")
 
     if not full:
         return results
@@ -315,10 +347,10 @@ def run(work: Path, *, full: bool = False) -> list[dict]:
     # 4. 改成总账里另一行的图号 → 会命中那一行（风险如实报告，行为符合当前设计）
     status, payload = scenario(root, number=NUMBERS[1])
     assert status == "DONE", f"应能替换（命中同号行），实际 {status}: {payload}"
-    row_no, no, _, _, official_name, _, unchanged = payload
-    assert row_no == 3 and no == NUMBERS[1], f"应命中第 3 行 {NUMBERS[1]}，实际第 {row_no} 行 {no}"
+    assert payload["row"] == 3 and payload["no"] == NUMBERS[1], \
+        f"应命中第 3 行 {NUMBERS[1]}，实际第 {payload['row']} 行 {payload['no']}"
     add("改图号撞上总账其他行，替换命中该行（需人工核对行号）",
-        f"命中第 {row_no} 行 {no}、正式库 {official_name}；原第 2 行未动")
+        f"命中第 {payload['row']} 行 {payload['no']}、正式库 {payload['official']}；原第 2 行未动")
 
     # 5. 改成总账已有图号 → 入库被材质冲突拦下，要求人工决定
     status, detail = scenario(root, number=NUMBERS[1], action="approve")

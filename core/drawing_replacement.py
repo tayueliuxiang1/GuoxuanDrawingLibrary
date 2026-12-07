@@ -76,11 +76,16 @@ class DrawingReplacementService:
                 "SELECT * FROM drawings WHERE library_id=? AND admission_status='approved'",
                 (library_id,)) if normalize_drawing_no(row['drawing_no']) == number]
 
-    def _ledger_row_sources(self, import_id, sheet, row, *, exclude, official, drawing_dir):
+    def _ledger_row_sources(self, import_id, sheet, row, *, exclude, official, drawing_dir,
+                            keep_suffixes=None):
         """该总账行在历史图纸目录里关联的同名旧图（移动归档的对象）。
 
         只收：文件存在、落在历史图纸目录或正式库内、没有被其他总账行或
         其他图纸引用、且不与本次待入库文件重复的那几份。
+
+        `keep_suffixes` 是本次真正替换掉的扩展名集合。同图号的其他类别文件
+        （例如只替换 dwg 时的 pdf）仍在正式库服役，不能被当成「总账原件」一并
+        移进归档，否则总账登记的 cad+pdf 与实际文件对不上。
         """
         found: list[dict] = []
         seen: set[Path] = set()
@@ -97,6 +102,9 @@ class DrawingReplacementService:
                     continue
                 path = Path(raw).resolve()
                 if path in seen or path in exclude or not path.is_file():
+                    continue
+                if keep_suffixes and path.suffix.lower() not in keep_suffixes:
+                    # 只换 dwg 时，同图号的 pdf 仍是正式库在用的文件，留在原位。
                     continue
                 in_scope = path.is_relative_to(official) or (
                     drawing_dir is not None and path.is_relative_to(drawing_dir))
@@ -328,6 +336,8 @@ class DrawingReplacementService:
                 official=official,
                 drawing_dir=(Path(imported['drawing_dir_path']).resolve()
                              if imported.get('drawing_dir_path') else None),
+                # 本次替换的类别才归档；同图号的其他类别（pdf 等）留在正式库继续服役。
+                keep_suffixes={'.' + str(r['file_format']).lower() for r in rows},
             )
         restore_source=None
         restore_source_row=None
