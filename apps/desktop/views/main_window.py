@@ -41,7 +41,11 @@ from apps.desktop.views.import_page import ImportPage
 from apps.desktop.views.query_page import QueryPage
 from apps.desktop.views.review_page import ReviewPage
 from apps.desktop.views.settings_page import SettingsPage
-from modules.void_detector import VOID_STATUS_SUSPECTED, normalize_void_status
+from modules.void_detector import (
+    VOID_STATUS_CONFIRMED,
+    VOID_STATUS_SUSPECTED,
+    normalize_void_status,
+)
 
 
 _NAV_ICON_DIR = Path(__file__).resolve().parents[1] / "assets"
@@ -402,8 +406,10 @@ class MainWindow(QMainWindow):
         if target_drawing_id is not None:
             rec = self.ctx.db.get_drawing(int(target_drawing_id))
             adm = str((rec or {}).get("admission_status") or "")
-            if adm in ("approved", "void"):
-                preferred_filter = "all"
+            if adm == "void":
+                preferred_filter = "void_confirmed"
+            elif adm == "approved":
+                preferred_filter = "approved"
         elif run_id:
             rows = self.ctx.db.list_drawings_by_run(run_id)
             queue_rows = [
@@ -422,8 +428,13 @@ class MainWindow(QMainWindow):
                 ]
                 preferred_id = int((actionable or queue_rows)[0]["id"])
             elif rows:
-                preferred_filter = "all"
-                preferred_id = int(rows[0]["id"])
+                first = rows[0]
+                preferred_filter = (
+                    "void_confirmed"
+                    if normalize_void_status(first.get("void_status")) == VOID_STATUS_CONFIRMED
+                    else "approved"
+                )
+                preferred_id = int(first["id"])
         self.review_page.set_batch_scope(
             run_id,
             target_drawing_id=preferred_id,
@@ -437,7 +448,7 @@ class MainWindow(QMainWindow):
         self.review_page.set_batch_scope(
             "",
             target_drawing_id=int(drawing_id),
-            status_filter="void_confirmed" if only_target else "all",
+            status_filter="void_confirmed" if only_target else "approved",
             only_target=only_target,
         )
 

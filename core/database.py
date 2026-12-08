@@ -2521,7 +2521,10 @@ class DatabaseManager:
     def list_ledger_imports(self) -> List[Dict[str, Any]]:
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM ledger_imports ORDER BY updated_at DESC, id DESC"
+                # 「当前总账」按导入创建时间判断，不能用 updated_at：
+                # 替换/作废旧总账行会刷新旧批次的 updated_at，导致查询页和 HTML
+                # 发布器误把旧批次当成当前总账，截面图随之显示为空。
+                "SELECT * FROM ledger_imports ORDER BY created_at DESC, id DESC"
             ).fetchall()
             return [dict(r) for r in rows]
 

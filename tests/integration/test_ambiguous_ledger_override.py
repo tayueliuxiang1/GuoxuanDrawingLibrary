@@ -64,18 +64,19 @@ def test_duplicate_ledger_blocks_without_explicit_confirmation(env):
     assert split.is_file() and not list(official.iterdir())
 
 
-def test_ambiguous_override_still_blocks_own_drawing_conflict(env):
-    db, _, _, did, _ = env
+def test_ambiguous_override_allows_s2_advisory_warning(env):
+    """S2 独立审校已降级为提示，不能再把总账重号人工放行卡死。"""
+    db, _, _, did, split = env
     with db.connect() as conn:
         row = db.get_drawing(did)
         meta = __import__("json").loads(row["metadata_json"] or "{}")
         meta["s2_blocked"] = True
-        meta["s2_blocking_reasons"] = ["模拟独立审校阻断"]
+        meta["s2_blocking_reasons"] = ["模拟独立审校提示"]
         conn.execute("UPDATE drawings SET metadata_json=? WHERE id=?",
                      (__import__("json").dumps(meta), did))
-    with pytest.raises(PermissionError, match="强制规则冲突"):
-        _approve(env, allow_ambiguous_ledger=True)
-    assert db.get_drawing(did)["admission_status"] == "pending_review"
+    _approve(env, allow_ambiguous_ledger=True)
+    assert db.get_drawing(did)["admission_status"] == "approved"
+    assert not split.exists()
 
 
 def test_explicit_confirmation_allows_only_the_current_drawing(env):

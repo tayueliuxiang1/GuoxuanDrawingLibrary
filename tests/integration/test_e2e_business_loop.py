@@ -254,7 +254,7 @@ def test_e2e_business_loop_isolated_db_import_review_save_search(tmp_path: Path,
             timeout=10.0, app=app,
         ), win.review_page.drawings_table.rowCount()
 
-        # 切回全部图纸并一键保存全部 auto_confirmed 入库
+        # 回到默认待审列表并一键保存全部 auto_confirmed 入库
         win.review_page.status_filter.setCurrentIndex(0)
         assert wait_review_ready(win.review_page, app=app)
         # 批量入库走 confirm_admission -> confirm_action 二次确认；offscreen 下需 mock
@@ -275,11 +275,11 @@ def test_e2e_business_loop_isolated_db_import_review_save_search(tmp_path: Path,
         assert mat_meta["extracted_material"] == "6063-T6"
         assert len(mat_meta["material_observations"]) >= 2
 
-        # 4. 全部入库后待审核队列已清空；切换至「全部图纸」在审核工作台检索并打开正式入库文件/定位源文件
+        # 4. 全部入库后待审核队列已清空；切换至「已正式入库」在审核工作台检索并打开正式入库文件/定位源文件
         assert win.review_page.drawings_table.rowCount() == 0
-        all_idx = win.review_page.status_filter.findData("all")
-        assert all_idx >= 0
-        win.review_page.status_filter.setCurrentIndex(all_idx)
+        approved_idx = win.review_page.status_filter.findData("approved")
+        assert approved_idx >= 0
+        win.review_page.status_filter.setCurrentIndex(approved_idx)
         app.processEvents()
         win.review_page.drawing_search_edit.setText("GX-MANUAL-801")
         # 搜索框 250ms 防抖定时器触发 refresh，需等待过滤结果落地

@@ -759,10 +759,10 @@ def evaluate_review_item(
     if dwg.get("s2_blocked"):
         reasons = "; ".join(dwg.get("s2_blocking_reasons") or []) or "独立审校检测到阻断级异常"
         results.append({
-            "level": "error",
-            "classification": CLASSIFICATION_CONFLICT,
-            "rule_name": "独立审校阻断",
-            "summary": f"独立审校阻断：{reasons}",
+            "level": "warning",
+            "classification": CLASSIFICATION_UNCERTAIN,
+            "rule_name": "独立审校提示",
+            "summary": f"独立审校提示（可人工复核放行）：{reasons}",
             "drawing_value": dwg.get("review_status") or "review_blocked",
             "ledger_value": "",
             "rule_id": "S2-001",

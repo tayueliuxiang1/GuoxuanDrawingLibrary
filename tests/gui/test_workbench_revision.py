@@ -173,7 +173,8 @@ def test_pending_select_all_and_bulk_void_exclude_official_drawings(workbench, m
     approved = drawing(ctx, approved=True)
     review = win.review_page
     win.navigate_to('review')
-    review.status_filter.setCurrentIndex(review.status_filter.findData('all'))
+    # 「有效图纸」同时包含待审与已入库记录，用于验证批量作废不会误选已入库图纸。
+    review.status_filter.setCurrentIndex(review.status_filter.findData('void_valid'))
     idle(app, win, ready=lambda: len(review._drawings_cache) == 2)
     review.select_all_btn.click()
     assert review._checked_drawing_ids() == [pending]

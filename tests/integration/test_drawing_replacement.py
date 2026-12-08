@@ -73,6 +73,50 @@ def versions(tmp_path,monkeypatch):
         preview=lambda **kwargs:service.preview(new_id,official=official,pending=pending,**kwargs))
 
 
+def test_preview_rebinds_old_drawing_from_previous_ledger_import(versions, tmp_path):
+    """旧正式图纸绑定历史总账时，仍可按当前总账完成替换预览。"""
+    env = versions
+    old_book = tmp_path / "old_ledger.xls"
+    old_book.write_text(json.dumps(env.old), encoding="utf-8")
+    old_import_id = env.db.save_ledger_import(
+        library_id=env.db.get_drawing(env.old_id)["library_id"],
+        workbook_path=str(old_book),
+        workbook_sha256=sha256_file(old_book),
+        drawing_dir_path=str(env.official),
+        records=[{"sheet_name": "总账", "row_index": 2, "raw_drawing_no": "GX-001",
+                  "normalized_drawing_no": "GX-001"}],
+        images=[], unlinked_files=[],
+    )
+    with env.db.connect() as conn:
+        conn.execute(
+            "UPDATE ledger_imports SET created_at='2026-01-01T00:00:00', updated_at='2026-01-01T00:00:00' WHERE id=?",
+            (old_import_id,),
+        )
+        rec_id = conn.execute(
+            "INSERT INTO ledger_records(import_id,sheet_name,row_index,raw_drawing_no,normalized_drawing_no,updated_at) "
+            "VALUES (?,?,?,?,?,?)",
+            (old_import_id, "总账", 2, "GX-001", "GX-001", "2026-01-01T00:00:00"),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO ledger_file_links(import_id,record_id,file_name,file_path,file_ext,file_role,"
+            "detected_drawing_no,is_confirmed) VALUES (?,?,?,?,?,?,?,?)",
+            (old_import_id, rec_id, "GX-001.dwg", str(env.official / "GX-001.dwg"),
+             ".dwg", "cad", "GX-001", 1),
+        )
+        row = env.db.get_drawing(env.old_id)
+        meta = json.loads(row["metadata_json"])
+        meta["ledger_admission"]["workbook"] = str(old_book)
+        conn.execute(
+            "UPDATE drawings SET metadata_json=? WHERE id=?",
+            (json.dumps(meta, ensure_ascii=False), env.old_id),
+        )
+
+    preview = env.preview()
+    assert preview["rebound_old_ids"] == [env.old_id]
+    result = env.service.execute(preview, reason="切换总账后替换")
+    assert (env.official / "GX-001.dwg").read_bytes() == b"NEW"
+
+
 def test_preview_honors_unsaved_countersign_checkbox(versions):
     env = versions
     pdf_old = env.add(approved=True, fmt='pdf', countersigned=True)

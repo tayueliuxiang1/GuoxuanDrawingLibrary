@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
@@ -290,7 +291,7 @@ class TestImportAndReviewStateLifecycle:
         QApplication.processEvents()
         assert win.stack.currentWidget() is win.review_page
         assert win.review_page._batch_run_id == "agt_done"
-        assert win.review_page.status_filter.currentData() == "all"
+        assert win.review_page.status_filter.currentData() == "approved"
         assert win.review_page.exit_scope_btn.isVisible() is True
 
         # 2. 切到其他页面再通过常规导航切回「图纸审核」（即使在节流窗口内）应自动退出临时筛选
@@ -303,3 +304,60 @@ class TestImportAndReviewStateLifecycle:
         assert win.review_page.exit_scope_btn.isVisible() is False
         assert win.review_page.drawings_table.rowCount() == 1
         assert win.review_page._drawings_cache[0]["drawing_no"] == "CN2306-02"
+
+    def test_manual_release_review_block_allows_admission(self, test_ctx, monkeypatch, tmp_path):
+        """审校阻断不再是死路：人工复核放行后进入可确认入库状态。"""
+        from core.hashing import sha256_file
+        from tests.conftest import wait_review_ready
+        from apps.desktop.views import workflow_actions
+
+        win = test_ctx
+        ctx = win.ctx
+        src = tmp_path / "src_blocked.dwg"
+        src.write_bytes(b"SRC_BLOCKED")
+        staged = ctx.pending_review_dir / "agt_blocked" / "u_blocked.dwg"
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_bytes(b"BLOCKED")
+        did = ctx.db.add_drawing_record(
+            library_id=ctx.active_library_id,
+            agent_run_id="agt_blocked",
+            unit_id="u_blocked",
+            source_file_path=str(src),
+            source_sha256=sha256_file(src),
+            source_name="src_blocked.dwg",
+            file_format="dwg",
+            layout_or_page="Model1",
+            drawing_no="GX-BLOCK-01",
+            derived_file_path=str(staged),
+            derived_sha256=sha256_file(staged),
+            staging_file_path=str(staged),
+            review_status="review_blocked",
+            metadata_json=json.dumps({
+                "s2_blocked": True,
+                "s2_blocking_reasons": ["PDF 裁切框越界"],
+            }, ensure_ascii=False),
+        )
+        with ctx.db.connect() as conn:
+            conn.execute("UPDATE drawings SET admission_status='failed' WHERE id=?", (did,))
+
+        win.navigate_to("review")
+        page = win.review_page
+        page.status_filter.setCurrentIndex(page.status_filter.findData("review_blocked"))
+        QApplication.processEvents()
+        wait_review_ready(page, app=QApplication.instance())
+        assert page.manual_release_btn.isVisible()
+        assert page.confirm_btn.isEnabled() is False
+
+        monkeypatch.setattr(workflow_actions, "confirm_action", lambda *a, **k: True)
+        # 阻断态下图号输入框只读；真实界面由识别/人工预填，这里补齐以模拟已核对标题栏。
+        page.drawing_no_edit.setText("GX-BLOCK-01")
+        assert page.manual_release_review_block() is True
+        wait_review_ready(page, app=QApplication.instance())
+
+        row = ctx.db.get_drawing(did)
+        assert row["review_status"] == "auto_confirmed"
+        assert row["admission_status"] != "failed"
+        meta = json.loads(row["metadata_json"])
+        assert meta["s2_manual_release"] is True
+        assert meta["s2_blocked"] is False
+        assert meta["s2_advisory_reasons"] == ["PDF 裁切框越界"]

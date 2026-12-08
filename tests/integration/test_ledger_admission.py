@@ -13,10 +13,15 @@ from modules import ledger_admission as ledger
 
 
 @pytest.mark.parametrize(
-    ("hresult", "recovers", "attempts"),
-    [(-2146959355, True, 2), (-2146959355, False, 2), (-2147221164, False, 1)],
+    ("hresult", "recovers", "attempts", "sleeps", "last_progid"),
+    [
+        (-2146959355, True, 2, 1, "Excel.Application"),
+        (-2146959355, False, 6, 3, "Ket.Application"),
+        (-2147221164, False, 3, 0, "Ket.Application"),
+    ],
 )
-def test_excel_startup_only_retries_server_execution_failure(monkeypatch, hresult, recovers, attempts):
+def test_excel_startup_only_retries_server_execution_failure(
+        monkeypatch, hresult, recovers, attempts, sleeps, last_progid):
     from unittest.mock import Mock
 
     import win32com.client
@@ -24,21 +29,45 @@ def test_excel_startup_only_retries_server_execution_failure(monkeypatch, hresul
 
     error = com_error(hresult, "Excel startup failed", None, None)
     app = object()
-    dispatch = Mock(side_effect=[error, app if recovers else error])
+    dispatch = Mock(side_effect=[error, app] if recovers else [error] * attempts)
     delay = Mock()
     monkeypatch.setattr(win32com.client, "DispatchEx", dispatch)
     monkeypatch.setattr(ledger, "sleep", delay)
+    monkeypatch.setattr(ledger, "_excel_progid_used", "")
 
     if recovers:
         assert ledger._start_excel_application() is app
+        assert ledger.excel_progid_used() == "Excel.Application"
     else:
-        with pytest.raises(com_error) as raised:
+        with pytest.raises(RuntimeError, match="既没有可用的 Microsoft Excel"):
             ledger._start_excel_application()
-        assert raised.value is error
 
     assert dispatch.call_count == attempts
-    dispatch.assert_called_with("Excel.Application")
-    assert delay.call_count == attempts - 1
+    assert delay.call_count == sleeps
+    dispatch.assert_called_with(last_progid)
+
+
+def test_excel_startup_falls_back_to_wps_when_excel_progid_missing(monkeypatch):
+    """只装 WPS 时 Excel.Application 未注册，应自动回退到 KET.Application。"""
+    from unittest.mock import Mock
+
+    import win32com.client
+    from pywintypes import com_error
+
+    missing = com_error(-2147221164, "Invalid class string", None, None)
+    app = object()
+    dispatch = Mock(side_effect=[missing, app])
+    delay = Mock()
+    monkeypatch.setattr(win32com.client, "DispatchEx", dispatch)
+    monkeypatch.setattr(ledger, "sleep", delay)
+    monkeypatch.setattr(ledger, "_excel_progid_used", "")
+
+    assert ledger._start_excel_application() is app
+    assert dispatch.call_count == 2
+    assert dispatch.call_args_list[0].args == ("Excel.Application",)
+    assert dispatch.call_args_list[1].args == ("KET.Application",)
+    assert delay.call_count == 0
+    assert ledger.excel_progid_used() == "KET.Application"
 
 
 def test_native_excel_appends_section_image_to_temporary_workbook(tmp_path):

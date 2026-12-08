@@ -942,7 +942,7 @@ class ReviewPage(QWidget):
         self.more_btn.setPopupMode(QToolButton.InstantPopup)
         self.more_btn.setToolTip("低频操作：全库预确认入库、前置检查、报告、查看正式库")
         more_menu = QMenu(self.more_btn)
-        self.clear_scope_action = more_menu.addAction("查看全部图纸")
+        self.clear_scope_action = more_menu.addAction("返回默认待审列表")
         self.clear_scope_action.setVisible(False)
         self.clear_scope_action.triggered.connect(self.clear_batch_scope)
 
@@ -1012,7 +1012,6 @@ class ReviewPage(QWidget):
 
         self.status_filter = QComboBox()
         self.status_filter.addItem("待审核列表（默认）", "pending_queue")
-        self.status_filter.addItem("全部图纸（不含旧版）", "all")
         self.status_filter.addItem("已正式入库", "approved")
         self.status_filter.addItem("待审核", "pending_review")
         self.status_filter.addItem("审校阻断", "review_blocked")
@@ -1376,8 +1375,14 @@ class ReviewPage(QWidget):
         vb_lay.removeWidget(self.void_btn)
         v_btn_row.removeWidget(self.void_btn)
         r_lay.removeWidget(self.save_information_btn)
+        self.manual_release_btn = QPushButton("人工复核放行")
+        self.manual_release_btn.setObjectName("WarningOutlineButton")
+        self.manual_release_btn.setToolTip("人工确认独立审校提示后放行本张图纸，保留操作审计")
+        self.manual_release_btn.clicked.connect(self.manual_release_review_block)
+        self.manual_release_btn.setVisible(False)
         actions=QHBoxLayout()
         actions.addWidget(self.confirm_btn,2)
+        actions.addWidget(self.manual_release_btn,1)
         actions.addWidget(self.save_information_btn,1)
         actions.addWidget(self.void_btn,1)
         self.void_btn.setObjectName('DangerButton')
@@ -1448,9 +1453,7 @@ class ReviewPage(QWidget):
 
         if target_drawing_id is not None:
             self._current_drawing_id = int(target_drawing_id)
-            if status_filter is None:
-                status_filter = "all"
-        elif status_filter is None:
+        if status_filter is None:
             status_filter = "pending_queue"
 
         if status_filter is not None:
@@ -1531,6 +1534,13 @@ class ReviewPage(QWidget):
         self.drawing_title_edit.setReadOnly(not information_editable)
         self.material_edit.setReadOnly(not information_editable)
         self.save_information_btn.setEnabled(information_editable)
+        is_blocked = self._current_review_status == "review_blocked" and not approved
+        if hasattr(self, "manual_release_btn"):
+            self.manual_release_btn.setVisible(is_blocked)
+            self.manual_release_btn.setEnabled(information_editable and is_blocked)
+            self.manual_release_btn.setToolTip(
+                "人工确认独立审校提示后放行本张图纸；原阻断原因保留为提示并记录审计"
+            )
         self.edit_comment_action.setEnabled(enabled)
         if hasattr(self, "void_status_combo"):
             self.void_status_combo.setEnabled(enabled)
@@ -2002,7 +2012,7 @@ class ReviewPage(QWidget):
                 ]
             elif admission_filter is not None:
                 rows = [r for r in rows if str(r.get("admission_status") or "") == admission_filter]
-            if review_filter and review_filter != "all":
+            if review_filter:
                 rows = [r for r in rows if str(r.get("review_status") or "") == review_filter]
             if void_filter == "void_any":
                 rows = [
@@ -2056,11 +2066,6 @@ class ReviewPage(QWidget):
                 ):
                     filtered_rows.append(item)
             rows = filtered_rows
-        if status_key == "all":
-            # 替换后旧版只进「旧版归档」，主列表保持一图一行，避免同时出现
-            # 新版本和「旧版归档」两条看起来像重复记录。
-            rows = [r for r in rows if str(r.get("admission_status") or "") != "superseded"]
-
         self._drawings_cache = rows
         from modules.drawing_identity import cad_attribute_title
         from modules.review_metadata import suggested_attribute_number
@@ -3039,6 +3044,87 @@ class ReviewPage(QWidget):
         self.business_panel.show_differences()
         self.business_panel.diff.ensureCursorVisible()
 
+    def manual_release_review_block(self) -> bool:
+        """人工复核放行当前审校阻断图纸，使其进入可确认入库状态。"""
+        import getpass
+        from apps.desktop.views.workflow_actions import confirm_action
+
+        drawing_id = self._current_drawing_id
+        if drawing_id is None or self._selection_loading or self._is_processing:
+            self._show_guidance('请选中一张审校阻断图纸后再放行。', 'warn')
+            return False
+        row = self.ctx.db.get_drawing(drawing_id)
+        if not row or str(row.get('review_status') or '') != 'review_blocked':
+            self._show_guidance('当前图纸不是审校阻断状态，无需放行。', 'info')
+            return False
+        meta = self._parse_meta(row.get('metadata_json', '{}'))
+        number = (
+            self.drawing_no_edit.text().strip()
+            or str(row.get('drawing_no') or '').strip()
+            or str(meta.get('manual_proposed_drawing_no') or '').strip()
+            or str(meta.get('m3_proposed_drawing_no') or '').strip()
+        )
+        if not number:
+            self._show_guidance('请先核对标题栏并填写图号，再人工放行。', 'warn')
+            return False
+        reasons = meta.get('s2_blocking_reasons') or meta.get('s2_blocked_reasons') or []
+        reason_lines = '\n'.join(f'  · {item}' for item in reasons[:8]) or '  · 独立审校未给出具体原因'
+        note = self.comment_edit.text().strip()
+        if not confirm_action(
+            self,
+            '人工复核放行',
+            f'图号 {number} 当前被独立审校阻断。',
+            '人工放行后该图纸进入待确认入库队列；原阻断原因会保留为审校提示，'
+            '操作人、时间、备注写入审计记录。\n\n'
+            '阻断原因：\n' + reason_lines + '\n\n'
+            '请确认你已经人工核对图纸、图号、材质和截面图。',
+            '确认放行',
+        ):
+            return False
+        now = utc_now_iso()
+        operator = getpass.getuser()
+        updates = {
+            's2_blocked': False,
+            's2_reviewed': True,
+            's2_outcome': 'needs_human_review',
+            's2_advisory_reasons': list(reasons),
+            's2_manual_release': True,
+            's2_manual_release_by': operator,
+            's2_manual_release_at': now,
+            's2_manual_release_note': note or '人工复核确认无误',
+        }
+        try:
+            self.ctx.db.transition_drawing_s2_verdict(
+                drawing_id,
+                expected_version=int(row['version']),
+                new_status='auto_confirmed',
+                confirmed_drawing_no=number,
+                metadata_updates=updates,
+                reviewer=operator,
+                comment='人工复核放行审校阻断：' + (note or '无备注'),
+            )
+            with self.ctx.db.connect() as conn:
+                conn.execute(
+                    'INSERT INTO review_history(drawing_id,action,old_drawing_no,new_drawing_no,'
+                    'old_status,new_status,comment,reviewer,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+                    (drawing_id, 'manual_release_s2', row.get('drawing_no') or '', number,
+                     'review_blocked', 'auto_confirmed',
+                     '人工放行；' + (note or '无备注') + '；原原因：' + '；'.join(reasons[:3]),
+                     operator, now),
+                )
+        except Exception as exc:
+            self._show_guidance('人工放行未完成：' + friendly_exception(exc), 'error')
+            return False
+        current = self.ctx.db.get_drawing(drawing_id)
+        if current:
+            self._current_drawing_version = current['version']
+            self._current_group_versions = {r['id']: r['version'] for r in self.ctx.db.get_drawing_group(drawing_id)}
+        self.refresh(preferred_drawing_id=drawing_id)
+        self._show_guidance('已人工放行，可继续确认入库。', 'success')
+        if self.on_data_changed:
+            self.on_data_changed()
+        return True
+
     def save_information(self, *, refresh_after=True, on_success=None):
         if self._selection_loading or not self.business_panel.ready:
             self._show_guidance('请等待完整业务字段加载后再保存。','warn')
@@ -3200,8 +3286,8 @@ class ReviewPage(QWidget):
             self._last_ui_report_path=action_report(self.ctx,'restore_version' if restore else 'replace_version',result)
             self.ctx.emit_event('ADMISSION_RESTORED' if restore else 'ADMISSION_REPLACED',action+'完成',extra=result)
             self._last_approved_id=result['drawing_ids'][0]
-            # 替换完成后留在主列表，不跳进「已正式入库」筛选里制造“又多了一个入库文件”的感觉。
-            self.set_batch_scope('',target_drawing_id=result['drawing_ids'][0],status_filter='all')
+            # 替换完成后留在审核页默认待审列表，不跳到「全部图纸」。
+            self.set_batch_scope('',target_drawing_id=result['drawing_ids'][0],status_filter='pending_queue')
             self._show_guidance(action+'完成；原 Excel 已同步，旧版本已留档。','success')
             from apps.desktop.html_catalog_sync import schedule_html_catalog_publish
             schedule_html_catalog_publish(self.ctx)
@@ -3618,13 +3704,14 @@ class ReviewPage(QWidget):
                 self._on_drawing_selected()
                 self._suppress_history_push = False
                 return True
-            # 若刚审核完毕导致退出待审队列，自动切换为「全部图纸」回看该图
+            # 若刚审核完毕导致退出待审队列，切到「已正式入库」回看该图；
+            # 审核页不再提供「全部图纸」筛选，也不自动跳过去。
             rec = self.ctx.db.get_drawing(prev_id)
             if rec is not None:
-                all_idx = self.status_filter.findData("all")
-                if all_idx >= 0:
+                view_idx = self.status_filter.findData("approved")
+                if view_idx >= 0:
                     self.status_filter.blockSignals(True)
-                    self.status_filter.setCurrentIndex(all_idx)
+                    self.status_filter.setCurrentIndex(view_idx)
                     self.status_filter.blockSignals(False)
                 self._suppress_history_push = True
                 self.refresh(preferred_drawing_id=prev_id)

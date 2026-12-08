@@ -335,6 +335,10 @@ class BusinessFieldsPanel(QWidget):
                 meta['recognition_evidence'] = evidence
             from modules.section_preview import read_cached_cad_section, section_matches_dimensions
             path=record.get('section_image_path') or ''
+            # 人工框选的截面图落在 drawings.section_image_path；保存草稿后重新绑定时
+            # 不能只用总账记录的旧路径，否则预览会被误判为「尚无可靠截面图」。
+            if meta.get('manual_section_crop') and drawing.get('section_image_path'):
+                path=str(drawing['section_image_path'])
             if (not path and section.get('verified') and section.get('source_sha256')==drawing.get('derived_sha256')
                     and section_matches_dimensions(section, evidence.get('profile_dimensions'))):
                 from core.file_cache import display_sha256

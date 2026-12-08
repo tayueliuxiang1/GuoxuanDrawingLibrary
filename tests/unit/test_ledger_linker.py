@@ -319,3 +319,44 @@ def test_xlsx_wps_dispimg_formula_and_safety_guard(
     assert rows[0]["image_bind_status"] == "matched"
     assert Path(rows[0]["section_image_path"]).is_file()
     assert rows[0]["match_status"] == "已匹配"
+
+
+def test_current_ledger_uses_creation_time_and_official_dir(
+    isolated_workspace: Path, test_db: DatabaseManager
+) -> None:
+    """替换旧总账行不能把旧批次刷成「当前总账」。"""
+    old_dir = isolated_workspace / "old_library"
+    new_dir = isolated_workspace / "new_library"
+    old_dir.mkdir()
+    new_dir.mkdir()
+    old_book = old_dir / "old.xls"
+    new_book = new_dir / "new.xls"
+    old_book.write_bytes(b"old")
+    new_book.write_bytes(b"new")
+
+    with test_db.connect() as conn:
+        conn.execute(
+            "INSERT INTO ledger_imports "
+            "(library_id, workbook_path, workbook_sha256, drawing_dir_path, created_at, updated_at) "
+            "VALUES (NULL, ?, ?, ?, ?, ?)",
+            (str(old_book), "old-sha", str(old_dir), "2026-01-01T00:00:00", "2026-12-07T13:00:00"),
+        )
+        conn.execute(
+            "INSERT INTO ledger_imports "
+            "(library_id, workbook_path, workbook_sha256, drawing_dir_path, created_at, updated_at) "
+            "VALUES (NULL, ?, ?, ?, ?, ?)",
+            (str(new_book), "new-sha", str(new_dir), "2026-06-01T00:00:00", "2026-06-01T00:00:00"),
+        )
+
+    imports = test_db.list_ledger_imports()
+    assert Path(imports[0]["workbook_path"]) == new_book
+
+    from apps.desktop.html_catalog_sync import resolve_active_ledger_excel
+
+    class Ctx:
+        active_library_id = None
+        db = test_db
+        official_library_dir = old_dir
+
+    # HTML 发布器优先认正式库目录，即使该批次刚被替换操作刷新过。
+    assert resolve_active_ledger_excel(Ctx()) == old_book.resolve()

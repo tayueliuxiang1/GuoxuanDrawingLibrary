@@ -120,7 +120,7 @@ def test_native_row_edit_append_and_database_failure_rollback(tmp_path,isolated_
         sandbox_dir=isolated_workspace/'sandbox',skip_first_run_dialog=True,argv=['official-editor'])
     try:
         win.show();win.navigate_to('review')
-        page=win.review_page;page.set_batch_scope('',target_drawing_id=did,status_filter='all')
+        page=win.review_page;page.set_batch_scope('',target_drawing_id=did,status_filter='approved')
         wait_review_ready(page, app=app)
         from modules.ledger_admission import append_native_xls
         external=list(state['values']);external[3]='6061'

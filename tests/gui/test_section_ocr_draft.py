@@ -154,5 +154,7 @@ def test_reloaded_manual_crop_uses_the_current_display(isolated_workspace, tmp_p
         assert saved[next(h for h in HEADERS if h.startswith("总宽"))] == 130.25
         assert saved[next(h for h in HEADERS if h.startswith("总高"))] == 20
         wait_review_ready(page, app=app)
+        # 保存草稿后重新加载，人工框选截面图必须继续显示，不能退回「尚无可靠截面图」。
+        assert not page.business_panel.section_image.source_pixmap().isNull()
     finally:
         win.close()

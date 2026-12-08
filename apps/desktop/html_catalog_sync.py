@@ -19,12 +19,30 @@ def resolve_active_ledger_excel(ctx) -> Optional[Path]:
     if db is None:
         return None
     active_lib = getattr(ctx, "active_library_id", None)
+
+    def norm_dir(value: object) -> str:
+        return str(value or "").strip().rstrip("\\/").lower()
+
     try:
-        for rec in db.list_ledger_imports():
-            if active_lib is None or rec.get("library_id") == active_lib:
+        imports = [
+            rec for rec in db.list_ledger_imports()
+            if active_lib is None or rec.get("library_id") == active_lib
+        ]
+        # 优先选与当前正式库目录一致的总账。替换旧批次会刷新 updated_at，
+        # 只按时间排序会把旧总账误当成当前总账，导致截面图/HTML 图库丢失。
+        official = norm_dir(getattr(ctx, "official_library_dir", None))
+        if official:
+            for rec in imports:
                 cand = str(rec.get("workbook_path") or "").strip()
-                if cand and Path(cand).is_file():
+                if not cand or not Path(cand).is_file():
+                    continue
+                if (norm_dir(rec.get("drawing_dir_path")) == official
+                        or norm_dir(Path(cand).parent) == official):
                     return Path(cand).resolve()
+        for rec in imports:
+            cand = str(rec.get("workbook_path") or "").strip()
+            if cand and Path(cand).is_file():
+                return Path(cand).resolve()
     except Exception:
         pass
     try:

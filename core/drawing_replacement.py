@@ -241,10 +241,14 @@ class DrawingReplacementService:
         if workbook.suffix.lower()!='.xls':
             raise UserFacingError('替换当前仅支持可保真回写的 XLS 总账')
         workbook_hash = sha256_file(workbook)
+        # 旧正式图纸可能仍绑定切换前的历史总账批次。只要当前总账能按图号唯一定位
+        # 目标行（replacement_values 在下面校验），允许按当前总账替换；
+        # 历史批次的旧链接只作留痕，不能当成「被其他总账行引用」而硬拦。
+        rebound_old_ids: set[int] = set()
         for candidate in old:
             bound = metadata(candidate).get('ledger_admission') or {}
             if not bound.get('workbook') or Path(bound['workbook']).resolve()!=workbook:
-                raise UserFacingError('旧正式图纸未唯一关联当前源总账，不能自动替换')
+                rebound_old_ids.add(int(candidate['id']))
         paths=[]
         for candidate in [*rows,*old]:
             is_old = candidate in old
@@ -285,7 +289,7 @@ class DrawingReplacementService:
                                 (candidate['id'], str(original))).fetchone()
                             other_ledger = conn.execute(
                                 "SELECT 1 FROM ledger_file_links l JOIN ledger_records r ON r.id=l.record_id "
-                                "WHERE l.file_path=? AND NOT (r.import_id=? AND r.sheet_name=? "
+                                "WHERE l.file_path=? AND l.import_id=? AND NOT (r.sheet_name=? "
                                 "AND r.row_index=?) LIMIT 1",
                                 (str(original), imported['id'], bound.get('sheet'), bound.get('row'))).fetchone()
                             other_unlinked = conn.execute(
@@ -326,6 +330,8 @@ class DrawingReplacementService:
         target_roles=original_roles|incoming_roles|{role(r) for r in approved}
         merged[9]=ledger.roles_text(target_roles)
         for candidate in old:
+            if int(candidate['id']) in rebound_old_ids:
+                continue
             bound=metadata(candidate)['ledger_admission']
             if bound.get('sheet')!=edits['edit_sheet'] or bound.get('row')!=edits['edit_row']:
                 raise UserFacingError('旧正式图纸与总账行关联不一致')
@@ -427,6 +433,7 @@ class DrawingReplacementService:
                 'changed_columns':[i for i in (3,5,6,9) if before[i]!=merged[i]],
                 'image_changed':bool(image_changed),'restore_source':restore_source,'restore_source_row':restore_source_row,
                 'ledger_row_replacement':bool(ledger_row_replacement),
+                'rebound_old_ids':sorted(rebound_old_ids),
                 'ledger_sources':ledger_sources,
                 'ledger_source_roots':([str(Path(imported['drawing_dir_path']).resolve())]
                                        if ledger_sources and imported.get('drawing_dir_path') else []),

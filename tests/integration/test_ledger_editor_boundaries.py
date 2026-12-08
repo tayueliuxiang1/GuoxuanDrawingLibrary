@@ -426,13 +426,24 @@ def test_workbench_confirm_renumber_admits_selected_only_despite_old_search_filt
         assert page._current_drawing_id==cad
         assert wait_review_ready(page, app=app)
         page.drawing_no_edit.setText('NEW-005')
-        # M4: confirm_and_save() may raise a modal "规则冲突确认" QMessageBox.warning.
-        # Drive the real Yes button asynchronously; assertions and the safety gate are unchanged.
+        # M4: confirm_and_save() may open the unified "入库前核对清单" dialog.
+        # Drive the real acceptance button asynchronously; assertions and gate are unchanged.
         from PySide6.QtCore import QTimer
-        from PySide6.QtWidgets import QApplication, QMessageBox
-        def _accept_conflict_dialog():
+        from PySide6.QtWidgets import QApplication, QMessageBox, QDialogButtonBox
+        def _accept_conflict_dialog(attempt=0):
             dlg = QApplication.activeModalWidget()
-            if dlg is not None and isinstance(dlg, QMessageBox):
+            if dlg is None and attempt < 40:
+                QTimer.singleShot(25, lambda: _accept_conflict_dialog(attempt + 1))
+                return
+            if dlg is None:
+                return
+            box = dlg.findChild(QDialogButtonBox)
+            if box is not None:
+                for button in box.buttons():
+                    if "继续入库" in button.text():
+                        button.click()
+                        return
+            if isinstance(dlg, QMessageBox):
                 yes = dlg.button(QMessageBox.StandardButton.Yes)
                 if yes is not None:
                     yes.click()

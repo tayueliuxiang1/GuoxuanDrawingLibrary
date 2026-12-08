@@ -142,6 +142,8 @@ class ImportPage(QWidget):
         self._last_batch_source_paths: List[str] = []
         self._current_run_id: str = ""
         self._last_agent_report: Optional[AgentExecutionReport] = None
+        # 拆分完成结论需要跨刷新保留，避免被"队列为空"的默认提示覆盖。
+        self._last_completion_status: str = ""
         self._batch_failures: List[str] = []
         self._batch_level_failures: List[str] = []
         self._manual_expand_state: Dict[str, bool] = {}
@@ -635,7 +637,10 @@ class ImportPage(QWidget):
         self.start_process_btn.setToolTip(reason)
         self.clear_queue_btn.setEnabled(has_items and not self._is_splitting)
         if not has_items and not self._is_splitting:
-            self.process_status_lbl.setText("待处理队列为空：添加图纸文件后点击「开始拆分识别与审校」。")
+            self.process_status_lbl.setText(
+                self._last_completion_status
+                or "待处理队列为空：添加图纸文件后点击「开始拆分识别与审校」。"
+            )
 
     # ------------------------------------------------------------------
     # Tab 0: 执行处理与可折叠源文件分组树
@@ -660,6 +665,7 @@ class ImportPage(QWidget):
         self._batch_failures = []
         self._batch_level_failures = []
         self._last_agent_report = None
+        self._last_completion_status = ""
 
         self.ctx.emit_event(
             "IMPORT_STARTED",
@@ -895,6 +901,8 @@ class ImportPage(QWidget):
         else:
             msg = f"✖ 处理完成但存在校验阻断：{friendly_error(report.error_message, max_len=140) or '请点击查看失败原因'}"
 
+        # 通知外部刷新时会重建队列表；先记住本次结论，供刷新后恢复状态栏。
+        self._last_completion_status = msg
         report_status = str(report.status or "")
         if report_status == "failed" or self._batch_failures:
             event_level = "ERROR"
@@ -916,16 +924,19 @@ class ImportPage(QWidget):
             },
         )
 
-        self._set_split_running(False, msg)
+        # 先通知外部刷新并发射完成信号（两者都可能重建队列并重置状态栏），
+        # 最后再写入本次拆分结论，避免"部分通过/完成"被默认提示覆盖。
         self._refresh_results_tree()
         if self.on_data_changed:
             self.on_data_changed()
         self.split_finished.emit(report)
+        self._set_split_running(False, msg)
 
     def _on_split_failed(self, err_text: str, paths: List[str]) -> None:
         self._last_agent_report = None
         self._current_run_id = ""
         friendly_msg = friendly_error(err_text) or "处理过程中发生异常，请检查源文件后重试"
+        self._last_completion_status = f"✖ 导入处理失败：{friendly_msg}"
         self._batch_failures = [
             f"输入文件：{', '.join(Path(p).name for p in paths) or '-'}\n原因：{friendly_msg}"
         ]
@@ -1516,6 +1527,7 @@ class ImportPage(QWidget):
         self._batch_failures = []
         self._last_agent_report = None
         self._last_ui_report_path = None
+        self._last_completion_status = ""
         try:
             self.ctx.db.set_state(self.STATE_KEY_LAST_RUN_ID, "")
         except Exception:
