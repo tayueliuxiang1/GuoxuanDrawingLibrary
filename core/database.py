@@ -1327,6 +1327,7 @@ class DatabaseManager:
         metadata_updates: Optional[Dict[str, Any]] = None,
         reviewer: str = "independent-drawing-reviewer@1.1.0",
         comment: str = "",
+        manual_release_audit_comment: Optional[str] = None,
     ) -> int:
         """由 S2 独立审校或恢复流程调用的原子状态跃迁接口（校验版本并写入独立审校凭据）。"""
         now = utc_now_iso()
@@ -1455,6 +1456,20 @@ class DatabaseManager:
                     now,
                 ),
             )
+            if manual_release_audit_comment is not None:
+                conn.execute(
+                    """
+                    INSERT INTO review_history(
+                        drawing_id, action, old_drawing_no, new_drawing_no,
+                        old_status, new_status, comment, reviewer, created_at
+                    )
+                    VALUES (?, 'manual_release_s2', ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        drawing_id, old["drawing_no"], final_no, old["review_status"],
+                        new_status, manual_release_audit_comment, reviewer, now,
+                    ),
+                )
             return new_ver
 
     @staticmethod
@@ -2534,6 +2549,28 @@ class DatabaseManager:
                 "SELECT * FROM ledger_imports WHERE id = ?", (import_id,)
             ).fetchone()
             return dict(row) if row else None
+
+    def get_current_ledger_import(
+        self, library_id: Optional[int], official_dir: str | Path | None = None,
+    ) -> Optional[Dict[str, Any]]:
+        """按创建时间选当前图库的总账，优先匹配正式库目录。"""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM ledger_imports WHERE library_id IS ? "
+                "ORDER BY created_at DESC, id DESC",
+                (library_id,),
+            ).fetchall()
+        if not rows:
+            return None
+        if official_dir:
+            official = Path(official_dir).resolve()
+            for row in rows:
+                drawing_dir = row["drawing_dir_path"]
+                workbook = row["workbook_path"]
+                if ((drawing_dir and Path(drawing_dir).resolve() == official)
+                        or (workbook and Path(workbook).resolve().parent == official)):
+                    return dict(row)
+        return dict(rows[0])
 
     def get_latest_ledger_import(self) -> Optional[Dict[str, Any]]:
         with self.connect() as conn:

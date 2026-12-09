@@ -351,6 +351,23 @@ class TestImportAndReviewStateLifecycle:
         monkeypatch.setattr(workflow_actions, "confirm_action", lambda *a, **k: True)
         # 阻断态下图号输入框只读；真实界面由识别/人工预填，这里补齐以模拟已核对标题栏。
         page.drawing_no_edit.setText("GX-BLOCK-01")
+        before = ctx.db.get_drawing(did)
+        with ctx.db.connect() as conn:
+            history_before = conn.execute(
+                "SELECT COUNT(*) FROM review_history WHERE drawing_id=?", (did,)
+            ).fetchone()[0]
+            conn.execute("""
+                CREATE TRIGGER fail_manual_release_audit
+                BEFORE INSERT ON review_history WHEN NEW.action = 'manual_release_s2'
+                BEGIN SELECT RAISE(ABORT, 'manual release audit failed'); END
+            """)
+        assert page.manual_release_review_block() is False
+        assert ctx.db.get_drawing(did) == before
+        with ctx.db.connect() as conn:
+            assert conn.execute(
+                "SELECT COUNT(*) FROM review_history WHERE drawing_id=?", (did,)
+            ).fetchone()[0] == history_before
+            conn.execute("DROP TRIGGER fail_manual_release_audit")
         assert page.manual_release_review_block() is True
         wait_review_ready(page, app=QApplication.instance())
 
@@ -361,3 +378,8 @@ class TestImportAndReviewStateLifecycle:
         assert meta["s2_manual_release"] is True
         assert meta["s2_blocked"] is False
         assert meta["s2_advisory_reasons"] == ["PDF 裁切框越界"]
+        with ctx.db.connect() as conn:
+            assert conn.execute(
+                "SELECT COUNT(*) FROM review_history WHERE drawing_id=? AND action='manual_release_s2'",
+                (did,),
+            ).fetchone()[0] == 1

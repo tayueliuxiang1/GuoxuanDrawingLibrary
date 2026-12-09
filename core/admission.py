@@ -772,7 +772,8 @@ class AdmissionService:
                 raise ValueError("图组版本冲突，请刷新所有关联文件")
             if kind == "approve":
                 if any(row['admission_status'] != 'approved' for row in rows):
-                    check_admission_directory(official, self.db.get_latest_ledger_import(), primary['library_id'])
+                    imported = self.db.get_current_ledger_import(primary['library_id'], official)
+                    check_admission_directory(official, imported, primary['library_id'])
                 effective_rows = [dict(r) for r in rows]
                 for r in effective_rows:
                     if r["id"] == drawing_id and r["file_format"] == "pdf" and options.get("is_countersigned") is not None:

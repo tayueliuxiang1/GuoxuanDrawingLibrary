@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import threading
 from typing import Any, Dict, Optional
@@ -14,42 +15,28 @@ _PUBLISH_PENDING = False
 
 
 def resolve_active_ledger_excel(ctx) -> Optional[Path]:
-    """查找当前工作库关联的总账 Excel 路径（优先最近导入记录，其次记忆状态）。"""
+    """返回当前图库选中的总账文件，缺失时停止发布。"""
     db = getattr(ctx, "db", None)
     if db is None:
         return None
-    active_lib = getattr(ctx, "active_library_id", None)
-
-    def norm_dir(value: object) -> str:
-        return str(value or "").strip().rstrip("\\/").lower()
-
     try:
-        imports = [
-            rec for rec in db.list_ledger_imports()
-            if active_lib is None or rec.get("library_id") == active_lib
-        ]
-        # 优先选与当前正式库目录一致的总账。替换旧批次会刷新 updated_at，
-        # 只按时间排序会把旧总账误当成当前总账，导致截面图/HTML 图库丢失。
-        official = norm_dir(getattr(ctx, "official_library_dir", None))
-        if official:
-            for rec in imports:
-                cand = str(rec.get("workbook_path") or "").strip()
-                if not cand or not Path(cand).is_file():
-                    continue
-                if (norm_dir(rec.get("drawing_dir_path")) == official
-                        or norm_dir(Path(cand).parent) == official):
-                    return Path(cand).resolve()
-        for rec in imports:
-            cand = str(rec.get("workbook_path") or "").strip()
-            if cand and Path(cand).is_file():
-                return Path(cand).resolve()
-    except Exception:
-        pass
-    try:
-        saved = str(db.get_state("last_ledger_excel_path", "") or "").strip()
-        if saved and Path(saved).is_file():
-            return Path(saved).resolve()
-    except Exception:
+        selected = db.get_current_ledger_import(
+            getattr(ctx, "active_library_id", None),
+            getattr(ctx, "official_library_dir", None),
+        )
+        if selected:
+            path = Path(selected["workbook_path"])
+            if path.is_file():
+                return path.resolve()
+        elif not db.list_ledger_imports():
+            # 首次配置可以在尚未建索引时发布配置目录对应的工作簿。
+            saved = str(db.get_state("last_ledger_excel_path", "") or "").strip()
+            official = getattr(ctx, "official_library_dir", None)
+            if saved and official:
+                workbook = Path(saved).resolve()
+                if workbook.is_file() and Path(official).resolve().is_relative_to(workbook.parent):
+                    return workbook
+    except (OSError, RuntimeError, ValueError, sqlite3.Error):
         pass
     return None
 

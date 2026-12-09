@@ -139,6 +139,20 @@ def test_exe_spec_configures_windows_version_resource() -> None:
     assert re.search(r"\bversion\s*=", exe_match.group(1)), "GuoxuanDrawingLibrary.spec 的 EXE(...) 未配置 version= 版本资源"
 
 
+def test_exe_spec_formats_both_windows_versions_with_four_parts(tmp_path) -> None:
+    import ast
+
+    spec = ast.parse(SPEC.read_text(encoding="utf-8"))
+    writer = next(node for node in spec.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "_write_windows_version_file")
+    env = {"Path": Path, "re": re}
+    exec(compile(ast.Module(body=[writer], type_ignores=[]), str(SPEC), "exec"), env)
+    resource = Path(env["_write_windows_version_file"]("2.3", tmp_path / "version.txt"))
+    value = resource.read_text(encoding="utf-8")
+    assert "StringStruct('FileVersion', '2.3.0.0')" in value
+    assert "StringStruct('ProductVersion', '2.3.0.0')" in value
+
+
 def test_setup_iss_supports_clean_upgrade_and_uninstall() -> None:
     text = ISS.read_text(encoding="utf-8-sig")
     assert "CloseApplications=force" in text

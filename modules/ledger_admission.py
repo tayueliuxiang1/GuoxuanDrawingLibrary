@@ -847,11 +847,9 @@ def prepare(db, plan, rows, options, resources, guard=None):
         return prepare_void(db,plan,rows,resources,guard,options)
     if plan["kind"] != "approve" or all(r["admission_status"] == "approved" for r in rows):
         return
-    imported = db.get_latest_ledger_import()
+    imported = db.get_current_ledger_import(rows[0]['library_id'], plan.get('official_root'))
     if not imported:
         raise UserFacingError('请先导入当前图库的历史 Excel 总账，未配置总账不能正式入库')
-    if imported["library_id"] != rows[0]["library_id"]:
-        raise UserFacingError("最近当前总账属于其他图库，请先导入当前图库的目标总账")
     from core.admission import check_admission_directory
     check_admission_directory(plan.get('official_root'), imported, rows[0]['library_id'])
     target = Path(imported["workbook_path"]).resolve()

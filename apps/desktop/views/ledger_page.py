@@ -585,7 +585,8 @@ class LedgerPage(QWidget):
     # ------------------------------------------------------------------
 
     def load_latest_import(self) -> None:
-        latest = self.ctx.db.get_latest_ledger_import()
+        latest = self.ctx.db.get_current_ledger_import(
+            self.ctx.active_library_id, self.ctx.official_library_dir)
         if latest:
             self._current_import_id = int(latest["id"])
             self.excel_path_edit.setText(str(latest.get("workbook_path") or ""))
@@ -596,7 +597,8 @@ class LedgerPage(QWidget):
 
     def refresh(self) -> None:
         if self._current_import_id is None:
-            latest = self.ctx.db.get_latest_ledger_import()
+            latest = self.ctx.db.get_current_ledger_import(
+                self.ctx.active_library_id, self.ctx.official_library_dir)
             if latest:
                 self._current_import_id = int(latest["id"])
 

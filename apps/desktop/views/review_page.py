@@ -3102,16 +3102,10 @@ class ReviewPage(QWidget):
                 metadata_updates=updates,
                 reviewer=operator,
                 comment='人工复核放行审校阻断：' + (note or '无备注'),
+                manual_release_audit_comment=(
+                    '人工放行；' + (note or '无备注') + '；原原因：' + '；'.join(reasons[:3])
+                ),
             )
-            with self.ctx.db.connect() as conn:
-                conn.execute(
-                    'INSERT INTO review_history(drawing_id,action,old_drawing_no,new_drawing_no,'
-                    'old_status,new_status,comment,reviewer,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
-                    (drawing_id, 'manual_release_s2', row.get('drawing_no') or '', number,
-                     'review_blocked', 'auto_confirmed',
-                     '人工放行；' + (note or '无备注') + '；原原因：' + '；'.join(reasons[:3]),
-                     operator, now),
-                )
         except Exception as exc:
             self._show_guidance('人工放行未完成：' + friendly_exception(exc), 'error')
             return False

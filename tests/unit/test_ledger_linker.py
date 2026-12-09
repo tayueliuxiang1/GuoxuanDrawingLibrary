@@ -358,5 +358,36 @@ def test_current_ledger_uses_creation_time_and_official_dir(
         db = test_db
         official_library_dir = old_dir
 
-    # HTML 发布器优先认正式库目录，即使该批次刚被替换操作刷新过。
     assert resolve_active_ledger_excel(Ctx()) == old_book.resolve()
+    assert test_db.get_current_ledger_import(None)["workbook_path"] == str(new_book)
+
+
+def test_current_ledger_does_not_cross_libraries(tmp_path, test_db):
+    from types import SimpleNamespace
+
+    from apps.desktop.html_catalog_sync import resolve_active_ledger_excel
+    from apps.desktop.views.workflow_actions import ledger_reason
+
+    first = test_db.create_library("CUR-A", "当前库", str(tmp_path))
+    other = test_db.create_library("CUR-B", "另一图库", str(tmp_path))
+    official = tmp_path / "official"
+    official.mkdir()
+    for library_id, name in ((first, "current.xls"), (other, "other.xls")):
+        workbook = tmp_path / name
+        workbook.write_bytes(b"test")
+        test_db.save_ledger_import(
+            library_id=library_id, workbook_path=str(workbook), workbook_sha256=name,
+            drawing_dir_path=str(official), records=[], images=[], unlinked_files=[],
+        )
+    with test_db.connect() as conn:
+        conn.execute("UPDATE ledger_imports SET updated_at='2099-01-01' WHERE library_id=?", (other,))
+
+    ctx = SimpleNamespace(db=test_db, active_library_id=first, official_library_dir=official)
+    assert test_db.get_latest_ledger_import()["library_id"] == other
+    assert resolve_active_ledger_excel(ctx) == tmp_path / "current.xls"
+    assert ledger_reason(ctx) == ""
+
+    (tmp_path / "current.xls").unlink()
+    test_db.set_state("last_ledger_excel_path", str(tmp_path / "other.xls"))
+    assert resolve_active_ledger_excel(ctx) is None
+    assert ledger_reason(ctx) == "源总账文件不存在"

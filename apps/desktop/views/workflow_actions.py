@@ -18,9 +18,11 @@ from apps.desktop.widgets.toast_banner import show_toast
 
 
 def ledger_reason(ctx):
-    item=ctx.db.get_latest_ledger_import()
+    return _ledger_reason(ctx.db.get_current_ledger_import(ctx.active_library_id, ctx.official_library_dir))
+
+
+def _ledger_reason(item):
     if not item:return '未导入历史 XLS 总账'
-    if item['library_id']!=ctx.active_library_id:return '最近总账不属于当前图库'
     path=Path(item['workbook_path'])
     if path.suffix.lower()!='.xls':return '总账格式不是 XLS，当前不能回写'
     if not path.is_file():return '源总账文件不存在'
@@ -119,13 +121,12 @@ def confirm_action(parent,title,summary,details='',execute_text='确认执行', 
 def admission_check(ctx, ids, *, only_auto=False):
     """不提交、不移动、不启动 CAD；后端执行时仍进行完整检查。"""
     result={'checks':[],'ready':[],'blocked':[],'groups':[],'versions':{},'library_id':ctx.active_library_id}
-    reason=ledger_reason(ctx)
+    imported = ctx.db.get_current_ledger_import(ctx.active_library_id, ctx.official_library_dir)
+    reason = _ledger_reason(imported)
     result['checks'].append('当前总账：'+(reason or '已导入 XLS，文件存在'))
     sheets=None
-    imported = None
     if not reason:
         try:
-            imported = ctx.db.get_latest_ledger_import()
             from modules.ledger_admission import snapshot
             sheets=snapshot(Path(imported['workbook_path']))[0]
         except Exception as exc:reason='总账暂时无法读取：'+friendly_exception(exc)

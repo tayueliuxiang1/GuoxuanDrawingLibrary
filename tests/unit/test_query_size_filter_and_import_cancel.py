@@ -365,7 +365,7 @@ def test_query_page_filter_inputs(tmp_path: Path):
     mock_ctx = MagicMock()
     mock_ctx.db = MagicMock()
     mock_ctx.active_library_id = 1
-    mock_ctx.db.list_ledger_imports.return_value = []
+    mock_ctx.db.get_current_ledger_import.return_value = None
     mock_ctx.db.list_void_drawings.return_value = []
     mock_ctx.db.list_drawings_by_run.return_value = []
 

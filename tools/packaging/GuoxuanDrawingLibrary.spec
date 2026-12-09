@@ -67,7 +67,7 @@ VSVersionInfo(
           StringStruct('InternalName', 'GuoxuanDrawingLibrary'),
           StringStruct('OriginalFilename', 'GuoxuanDrawingLibrary.exe'),
           StringStruct('ProductName', '国轩图库管理系统'),
-          StringStruct('ProductVersion', '{version_str}'),
+          StringStruct('ProductVersion', '{ver_dotted}'),
         ]
       )
     ]),
@@ -240,5 +240,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="GuoxuanDrawingLibrary_v230",
+    name="GuoxuanDrawingLibrary_v240",
 )

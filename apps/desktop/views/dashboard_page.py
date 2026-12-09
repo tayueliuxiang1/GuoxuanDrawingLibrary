@@ -345,7 +345,8 @@ class DashboardPage(QWidget):
             self.ctx.db.get_library(lib_id) if lib_id is not None else None
         )
         lib_name = active_lib["name"] if active_lib else "未选择"
-        latest_ledger = self.ctx.db.get_latest_ledger_import()
+        latest_ledger = self.ctx.db.get_current_ledger_import(
+            self.ctx.active_library_id, self.ctx.official_library_dir)
 
         drawings_cnt = int(stats.get("drawings_count") or 0)
         ledger_cnt = int(latest_ledger.get("total_records") or 0) if latest_ledger else 0

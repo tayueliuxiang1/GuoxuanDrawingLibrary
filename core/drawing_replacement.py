@@ -232,8 +232,8 @@ class DrawingReplacementService:
                 if normalize_drawing_no(member['drawing_no'])!=number or member['admission_status']!='approved':
                     raise UserFacingError('原图组存在其他编号或状态，不能部分替换')
                 touched[member['id']] = member
-        imported = self.db.get_latest_ledger_import()
-        if not imported or imported['library_id']!=selected['library_id']:
+        imported = self.db.get_current_ledger_import(selected['library_id'], official)
+        if not imported:
             raise UserFacingError('请先导入当前图库的原当前总账')
         check_admission_directory(official, imported, selected['library_id'])
         workbook = Path(imported['workbook_path']).resolve()

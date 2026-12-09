@@ -1332,7 +1332,8 @@ class ImportPage(QWidget):
         """只从 SQLite 读取保存的路径与最近摘要——绝不在加载或切换时自动解析 Excel/目录。"""
         saved_excel = self.ctx.db.get_state(self.STATE_KEY_LEDGER_EXCEL) or ""
         saved_dir = self.ctx.db.get_state(self.STATE_KEY_LEDGER_DIR) or ""
-        latest = self.ctx.db.get_latest_ledger_import()
+        latest = self.ctx.db.get_current_ledger_import(
+            self.ctx.active_library_id, self.ctx.official_library_dir)
 
         if not saved_excel and latest:
             saved_excel = str(latest.get("workbook_path") or "")

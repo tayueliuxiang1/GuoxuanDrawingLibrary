@@ -213,7 +213,8 @@ def test_query_real_db_folds_dwg_and_pdf_with_matched_ledger_row(tmp_path, with_
     page = SimpleNamespace(ctx=SimpleNamespace(db=db))
     page._build_unified_entries = lambda req: QueryPage._build_unified_entries(page, req)
     result = QueryPage._collect_query(page, {
-        "library_id": lib_id, "keyword": "", "source": "all", "status": "all", "material": "all",
+        "library_id": lib_id, "official_dir": tmp_path / "OfficialLibrary",
+        "keyword": "", "source": "all", "status": "all", "material": "all",
         "batch": None, "deep": False, "width_min": None, "width_max": None,
         "height_min": None, "height_max": None, "refresh_context": False,
     })

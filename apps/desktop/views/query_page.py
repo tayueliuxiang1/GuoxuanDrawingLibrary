@@ -1146,6 +1146,7 @@ class QueryPage(QWidget):
 
         return dict(
             library_id=self.ctx.active_library_id,
+            official_dir=self.ctx.official_library_dir,
             keyword=self.search_edit.text().strip(),
             source=self._source_scope,
             status=str(self.status_filter.currentData() or 'all'),
@@ -1163,8 +1164,7 @@ class QueryPage(QWidget):
         from core.query_repository import drawing_overviews
         request = dict(request)
         db = self.ctx.db
-        latest = next((r for r in db.list_ledger_imports()
-                       if r['library_id'] == request['library_id']), None)
+        latest = db.get_current_ledger_import(request['library_id'], request['official_dir'])
         request['latest_id'] = int(latest['id']) if latest else None
         request['latest_workbook'] = str(latest.get('workbook_path') or '') if latest else ''
         context = None

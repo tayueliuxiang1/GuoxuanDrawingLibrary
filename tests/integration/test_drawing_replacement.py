@@ -89,7 +89,7 @@ def test_preview_rebinds_old_drawing_from_previous_ledger_import(versions, tmp_p
     )
     with env.db.connect() as conn:
         conn.execute(
-            "UPDATE ledger_imports SET created_at='2026-01-01T00:00:00', updated_at='2026-01-01T00:00:00' WHERE id=?",
+            "UPDATE ledger_imports SET created_at='2026-01-01T00:00:00', updated_at='2099-01-01T00:00:00' WHERE id=?",
             (old_import_id,),
         )
         rec_id = conn.execute(
@@ -113,8 +113,11 @@ def test_preview_rebinds_old_drawing_from_previous_ledger_import(versions, tmp_p
 
     preview = env.preview()
     assert preview["rebound_old_ids"] == [env.old_id]
-    result = env.service.execute(preview, reason="切换总账后替换")
+    assert env.db.get_latest_ledger_import()["id"] == old_import_id
+    env.service.execute(preview, reason="切换总账后替换")
     assert (env.official / "GX-001.dwg").read_bytes() == b"NEW"
+    assert json.loads(env.workbook.read_text(encoding="utf-8"))[5] == 200
+    assert json.loads(old_book.read_text(encoding="utf-8"))[5] == 100
 
 
 def test_preview_honors_unsaved_countersign_checkbox(versions):

@@ -225,6 +225,26 @@ def test_group_appends_one_row_and_stores_receipt(setup):
     assert target.read_bytes() == before
 
 
+def test_admission_uses_current_library_ledger_after_other_library_edit(setup, tmp_path):
+    db, target, _, official, ids, approve = setup
+    other = db.create_library("OTHER", "另一图库", str(tmp_path))
+    other_book = tmp_path / "other.xls"
+    other_book.write_bytes(b"OTHER WORKBOOK")
+    old_id = db.save_ledger_import(
+        library_id=other, workbook_path=str(other_book), workbook_sha256=sha256_file(other_book),
+        drawing_dir_path=str(official), records=[], images=[], unlinked_files=[],
+    )
+    with db.connect() as conn:
+        conn.execute("UPDATE ledger_imports SET updated_at='2099-01-01' WHERE id=?", (old_id,))
+
+    assert db.get_latest_ledger_import()["id"] == old_id
+    approve()
+    assert target.read_bytes().startswith(b"NEW WORKBOOK:")
+    assert other_book.read_bytes() == b"OTHER WORKBOOK"
+    receipt = json.loads(db.get_drawing(ids[0])["metadata_json"])["ledger_admission"]
+    assert Path(receipt["workbook"]) == target
+
+
 def test_excel_failure_stops_before_any_file_move(setup, monkeypatch):
     db, target, pending, official, ids, approve = setup
     def fail(*args, **kwargs):

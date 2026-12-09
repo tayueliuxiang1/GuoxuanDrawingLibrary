@@ -83,7 +83,13 @@ class LedgerEditorService:
         if drawing:
             from modules.review_metadata import enrich
             meta=enrich(drawing,meta)
-        imported = self.db.get_ledger_import(record['import_id']) if record else self.db.get_latest_ledger_import()
+        if record:
+            imported = self.db.get_ledger_import(record['import_id'])
+        else:
+            official_path = drawing.get('official_file_path')
+            imported = self.db.get_current_ledger_import(
+                drawing['library_id'], Path(official_path).parent if official_path else None,
+            )
         group=self.admission.group(drawing['id']) if drawing else []
         if drawing and any((member['admission_status']=='approved')!=(drawing['admission_status']=='approved') for member in group):
             raise ValueError('图组混有正式与未入库成员，请先核对状态，禁止部分同步')
